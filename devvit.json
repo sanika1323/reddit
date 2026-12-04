@@ -21,7 +21,7 @@
     "items": [
       {
         "label": "Create a new post",
-        "description": "no-one-gets-out",
+        "description": "Create a No One Gets Out post",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"

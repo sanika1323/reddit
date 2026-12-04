@@ -56,6 +56,14 @@ export default defineConfig([
     },
   },
   {
+    // three.js scene code mutates GPU objects (uniforms, cameras, materials)
+    // every frame inside useFrame — that is the intended R3F pattern.
+    files: ['src/client/landing/**/*.{ts,tsx}', 'src/client/interior/**/*.{ts,tsx}'],
+    rules: {
+      'react-hooks/immutability': 'off',
+    },
+  },
+  {
     files: ['**/*.{js,mjs,cjs,ts,tsx}'],
     rules: {
       '@typescript-eslint/no-floating-promises': 'error',
