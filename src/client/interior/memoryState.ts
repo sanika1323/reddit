@@ -1,19 +1,28 @@
 // "Remember me" — the memory puzzle in the nursery: game data and shared state.
 // Memory.tsx runs the state machine; the HUD only reads `memory`.
 import type { ToyId } from '../audio/toys';
+import { dailyRng, dayKey } from './daily';
 
 /** Name of the nursery chest's lid hinge in the scene graph. */
 export const NURSERY_CHEST_LID = 'nurseryChestLid';
 
 export const TOYS: ToyId[] = ['teddy', 'doll', 'horse', 'soldier'];
 
+/** The sequences she can ask for; today's is picked by the shared daily seed. */
+export const SEQUENCES: ToyId[][] = [
+  ['teddy', 'doll', 'horse', 'soldier'],
+  ['doll', 'soldier', 'teddy', 'horse', 'doll'],
+  ['horse', 'teddy', 'soldier', 'doll', 'horse', 'soldier'],
+];
+const todaysSequence = () => {
+  const r = dailyRng('toys');
+  return SEQUENCES[Math.floor(r() * SEQUENCES.length)] ?? SEQUENCES[0]!;
+};
+
 /** Configurable game data. */
 export const MEMORY_CONFIG = {
-  rounds: [
-    ['teddy', 'doll', 'horse', 'soldier'],
-    ['doll', 'soldier', 'teddy', 'horse', 'doll'],
-    ['horse', 'teddy', 'soldier', 'doll', 'horse', 'soldier'],
-  ] as ToyId[][],
+  /** one sequence a day: remember it once and the puzzle is solved */
+  rounds: [todaysSequence()] as ToyId[][],
   attempts: 3,
   /** the chest opens when you come within this many metres of it */
   openRadius: 2.0,
@@ -61,6 +70,8 @@ export type MemoryPhase =
 
 /** The chest is independent of the puzzle: it only cares how close you are. */
 export const chest = {
+  /** locked until today's word is entered (The Forgotten Maze) */
+  locked: true,
   /** has the lid been triggered */
   opened: false,
   /** lid 0 shut … 1 fully open */
@@ -82,7 +93,7 @@ export const memory = {
   done: false,
 };
 
-const KEY = 'noge:memory';
+const KEY = `noge:memory:${dayKey()}`;
 
 export const memoryDone = () => {
   try {

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useTexture } from '@react-three/drei';
-import { H, PLACE, standAt } from './layout';
+import { gates, H, PLACE, standAt } from './layout';
+import { lockHook, maze, mazeState, saveWordSolved, wordSolved } from './maze';
 import { player } from './playerState';
 import { fx, say, startScare } from './fx';
 import { chest, NURSERY_CHEST_LID as LID_NAME, memory, memoryDone, MEMORY_CONFIG as CFG, saveMemoryDone, TOYS, type MemoryPhase } from './memoryState';
@@ -212,6 +213,10 @@ export const Memory = () => {
     lastWhisper: '' as string,
     reform: false,
     ready: false,
+    rattle: 0,
+    spoke: false,
+    hinted: false,
+    wantLock: false,
   });
 
   // fresh state for this visit
@@ -219,6 +224,43 @@ export const Memory = () => {
     const r = run.current;
     chest.opened = false;
     chest.open = 0;
+    // the chest stays locked until today's word is found in the maze
+    chest.locked = !wordSolved();
+    mazeState.solved = !chest.locked;
+    mazeState.revealed = mazeState.solved;
+    mazeState.found = [];
+    mazeState.foundDoors = new Set();
+    mazeState.wrong = 0;
+    mazeState.lockOpen = false;
+    gates.maze = mazeState.revealed;
+    lockHook.submit = (word: string) => {
+      if (word.toUpperCase() === maze.word) {
+        saveWordSolved();
+        chest.locked = false;
+        mazeState.solved = true;
+        mazeState.lockOpen = false;
+        player.locked = false;
+        playVoice('z_yes', { close: true });
+        clockwork(12);
+        say('The lock gives way.');
+        return true;
+      }
+      // wrong: she does not like that
+      mazeState.wrong++;
+      const lines: VoiceId[] = ['z_wrong1', 'z_wrong2', 'z_wrong3'];
+      playVoice(lines[(mazeState.wrong - 1) % 3] ?? 'z_wrong1', { close: true, gain: 1.15 });
+      creak(0.35);
+      fx.distort = 0.55;
+      fx.blood = 0.45;
+      player.shake = 0.45;
+      r.rattle = 1;
+      if (mazeState.wrong % 3 === 0) {
+        mazeState.lockOpen = false;
+        player.locked = false;
+        window.setTimeout(() => startScare(), 700);
+      }
+      return false;
+    };
     memory.done = memoryDone();
     memory.phase = 'IDLE';
     memory.t = 0;
@@ -228,8 +270,14 @@ export const Memory = () => {
     memory.attempts = CFG.attempts;
     memory.showAttempts = false;
     r.ready = true;
-    if (window.location.hash.includes('probe')) Object.assign(window, { __memory: { memory, chest, toys: r.toys, CFG } });
+    if (window.location.hash.includes('probe')) Object.assign(window, { __memory: { memory, chest, toys: r.toys, CFG }, __maze: { mazeState, gates, maze } });
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key === 'e' || e.key === 'E') && !mazeState.lockOpen) r.wantLock = true;
+    };
+    window.addEventListener('keydown', onKey);
     return () => {
+      window.removeEventListener('keydown', onKey);
+      lockHook.submit = null;
       r.ready = false;
       memory.showAttempts = false;
       undertone(0, 0.5);
@@ -252,7 +300,7 @@ export const Memory = () => {
       const quick = performance.now() - down.t < 650;
       down = null;
       const el = e.target as HTMLElement | null;
-      if (el?.closest('button, .noge-panel, .noge-pause')) return;
+      if (el?.closest('button, .noge-panel, .noge-pause, .noge-lock')) return;
       if (moved > 9 || !quick) return;
       const rect = gl.domElement.getBoundingClientRect();
       click.current = { x: ((e.clientX - rect.left) / rect.width) * 2 - 1, y: -((e.clientY - rect.top) / rect.height) * 2 + 1 };
@@ -319,8 +367,49 @@ export const Memory = () => {
 
     // --- the chest: opens on approach, on its own, once -------------------
     if (!lid.current) lid.current = scene.getObjectByName(LID_NAME) ?? null;
-    const near = player.y > 2.2 && Math.hypot(player.x - center.x, player.z - center.z) < CFG.openRadius;
-    if (!chest.opened && near) {
+    const distToChest = Math.hypot(player.x - center.x, player.z - center.z);
+    const near = player.y > 2.2 && distToChest < CFG.openRadius;
+    // the locked chest: her whisper, the secret panel, the letter lock
+    if (chest.locked) {
+      if (near && !mazeState.revealed && !r.spoke) {
+        r.spoke = true;
+        playVoice('z_find', { gain: 1.05, pan: 0 });
+        creak(0.15);
+        window.setTimeout(() => {
+          mazeState.revealed = true;
+          gates.maze = true;
+        }, 5600);
+      }
+      const atLock = player.y > 2.2 && distToChest < 2.6;
+      if (atLock && mazeState.revealed && !r.hinted) {
+        r.hinted = true;
+        say('The chest is locked: five letters. Click it (or press E) to try a word.');
+      }
+      if (!atLock) r.hinted = false;
+      let tryLock = r.wantLock;
+      r.wantLock = false;
+      const c = click.current;
+      if (c && atLock && !mazeState.lockOpen) {
+        // a click on the chest itself opens the lock
+        ndc.set(c.x, c.y);
+        ray.setFromCamera(ndc, camera);
+        const lidObj = scene.getObjectByName(LID_NAME);
+        const chestObj = lidObj?.parent ?? null;
+        if (chestObj && ray.intersectObject(chestObj, true).length) {
+          tryLock = true;
+          click.current = null;
+        }
+      }
+      if (tryLock && atLock && mazeState.revealed && !mazeState.lockOpen) {
+        mazeState.lockOpen = true;
+        player.locked = true;
+      }
+    }
+    if (mazeState.lockOpen && (distToChest > 3.2 || !chest.locked)) {
+      mazeState.lockOpen = false;
+      player.locked = false;
+    }
+    if (!chest.opened && near && !chest.locked) {
       chest.opened = true;
       creak(0.3);
       window.setTimeout(() => creak(0.18), 700);
@@ -328,7 +417,9 @@ export const Memory = () => {
     }
     if (chest.opened && chest.open < 1) chest.open = Math.min(1, chest.open + dt / 2.2);
     const lidK = smooth(chest.open);
-    if (lid.current) lid.current.rotation.x = -1.95 * lidK + (lidK > 0.98 ? Math.sin(r.clock * 0.7) * 0.004 : 0);
+    r.rattle = Math.max(0, r.rattle - dt * 1.6);
+    const rattle = r.rattle > 0 ? -Math.abs(Math.sin(r.clock * 38)) * 0.05 * r.rattle : 0;
+    if (lid.current) lid.current.rotation.x = -1.95 * lidK + rattle + (lidK > 0.98 ? Math.sin(r.clock * 0.7) * 0.004 : 0);
     const glowIn = lidK * (0.75 + Math.sin(r.clock * 2.3) * 0.12 + Math.sin(r.clock * 7.1) * 0.05);
     if (chestLight.current) chestLight.current.intensity = glowIn * 3.2;
     chestGlowMat.opacity = glowIn * 0.55;
@@ -575,6 +666,9 @@ export const Memory = () => {
       case 'GAME_COMPLETED': {
         if (r.cue === 0 && t < 50) {
           r.cue = 1;
+          // solved for today: it must never ask again
+          memory.done = true;
+          saveMemoryDone();
           resolveChord();
           undertone(0, 3);
           r.toys.forEach((toy) => {
@@ -596,6 +690,9 @@ export const Memory = () => {
         break;
       }
     }
+
+    // a click only counts while she is waiting for your answer
+    if (memory.phase !== 'WAITING_FOR_PLAYER' && memory.phase !== 'VALIDATING_INPUT') click.current = null;
 
     // --- toys ---------------------------------------------------------------
     const showToys = memory.phase !== 'IDLE' && memory.phase !== 'CHEST_OPENING';

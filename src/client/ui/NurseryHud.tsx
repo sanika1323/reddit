@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { game } from '../interior/nurseryState';
 import { fx } from '../interior/fx';
 import { memory } from '../interior/memoryState';
+import { mazeState } from '../interior/maze';
+import { LetterLock } from './LetterLock';
 
 /**
  * Minimal overlay for the nursery game: the remaining time, one line of
@@ -14,11 +16,19 @@ export const NurseryHud = () => {
   const blood = useRef<HTMLDivElement>(null);
   const [secs, setSecs] = useState<number | null>(null);
   const [attempts, setAttempts] = useState<number | null>(null);
+  const [found, setFound] = useState<string>('');
+  const [showFound, setShowFound] = useState(false);
+  const [lockOpen, setLockOpen] = useState(false);
+  const [peek, setPeek] = useState('');
   const [line, setLine] = useState<{ id: number; text: string } | null>(null);
 
   useEffect(() => {
     let raf = 0;
     let lastAtt: number | null = null;
+    let lastFound = '';
+    let lastShowFound = false;
+    let lastLock = false;
+    let lastPeek = '';
     let lastSecs: number | null = null;
     let lastMsg = fx.msgId;
     let hideAt = 0;
@@ -48,6 +58,24 @@ export const NurseryHud = () => {
       }
       fx.distort = Math.max(0, fx.distort - dt * 1.1);
       const s = game.timer ? Math.ceil(game.timeLeft) : null;
+      const f = mazeState.found.join('');
+      if (f !== lastFound) {
+        lastFound = f;
+        setFound(f);
+      }
+      const sf = mazeState.revealed && !mazeState.solved;
+      if (sf !== lastShowFound) {
+        lastShowFound = sf;
+        setShowFound(sf);
+      }
+      if (mazeState.lockOpen !== lastLock) {
+        lastLock = mazeState.lockOpen;
+        setLockOpen(lastLock);
+      }
+      if (mazeState.peek !== lastPeek) {
+        lastPeek = mazeState.peek;
+        setPeek(lastPeek);
+      }
       const att = memory.showAttempts ? memory.attempts : null;
       if (att !== lastAtt) {
         lastAtt = att;
@@ -76,6 +104,21 @@ export const NurseryHud = () => {
       <div ref={black} className="noge-blackout" aria-hidden />
       <div ref={white} className="noge-flash" aria-hidden />
       <div ref={blood} className="noge-blood" aria-hidden />
+      {peek && (
+        <div className="noge-keyhole" aria-label={`Through the keyhole: ${peek}`}>
+          <span>{peek}</span>
+        </div>
+      )}
+      {showFound && (
+        <p className="noge-letters" aria-label="letters found">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <span key={i} className={found[i] ? 'is-found' : ''}>
+              {found[i] ?? ''}
+            </span>
+          ))}
+        </p>
+      )}
+      {lockOpen && <LetterLock found={found.split('')} />}
       {attempts !== null && (
         <p className="noge-attempts" aria-label={`${attempts} attempts left`}>
           {[0, 1, 2].map((i) => (

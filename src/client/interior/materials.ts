@@ -41,6 +41,8 @@ export const M = {
   ceilingDark: () => get('ceilDark', () => std({ map: tiled(woodTexture('black'), 3, 3), color: '#7a6a60', roughness: 0.8 })),
   tealWall: () => get('tealWall', () => std({ map: bluePlaster(), color: '#ffffff', roughness: 0.95 })),
   brownWall: () => get('brownWall', () => std({ map: brownPlaster(), color: '#ffffff', roughness: 0.93 })),
+  mazeWall: () => get('mazeWall', () => std({ map: brownPlaster(), color: '#7d7468', roughness: 0.97 })),
+  mazeFloor: () => get('mazeFloor', () => std({ map: tiled(floorboards(2), 8, 8), color: '#7a6a5a', roughness: 0.7 })),
   darkPaper: () => get('darkPaper', () => std({ map: darkOrnatePaper(), color: '#ffffff', roughness: 0.9 })),
   hallFloor: () => get('hallFloor', () => std({ map: tiled(floorboards(3), 5, 4.2), color: '#c4b8aa', roughness: 0.8 })),
   chestWood: () => get('chestWood', () => std({ map: carvedWood(2), color: '#8e7a6c', roughness: 0.78 })),

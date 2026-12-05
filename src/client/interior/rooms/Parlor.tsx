@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { Static } from '../props/Static';
 import { bx, cyl } from '../props/builders';
 import { moulding, wainscot, wallX, wallZ } from './shell';
-import { H, PARLOR, PARLOR_DOOR, PLACE } from '../layout';
+import { H, PARLOR, PARLOR_DOOR, PLACE, SECRET } from '../layout';
+import { NurseryHorrors, SecretPanel } from './NurseryHorrors';
 import { oilPainting } from '../textures';
 import { CrystalChandelier, WallCandelabra } from '../props/Lights';
 import { NURSERY_CHEST_LID } from '../memoryState';
@@ -20,14 +21,18 @@ const Shell = () => (
       const w = x1 - x0;
       const d = z1 - z0;
       const cz = (z0 + z1) / 2;
-      wallX(b, 'brownWall', x0, z0, z1, H, ceil, 1);
+      // left wall, with the secret opening onto the maze
+      wallX(b, 'brownWall', x0, z0, SECRET.z - SECRET.w / 2, H, ceil, 1);
+      wallX(b, 'brownWall', x0, SECRET.z + SECRET.w / 2, z1, H, ceil, 1);
+      wallX(b, 'brownWall', x0, SECRET.z - SECRET.w / 2, SECRET.z + SECRET.w / 2, H + 2.5, ceil, 1);
       wallX(b, 'brownWall', x1, z0, z1, H, ceil, -1);
       wallZ(b, 'brownWall', z0, x0, x1, H, ceil, 1);
       wallZ(b, 'brownWall', z1, x0, PARLOR_DOOR.x0, H, ceil, -1);
       wallZ(b, 'brownWall', z1, PARLOR_DOOR.x1, x1, H, ceil, -1);
       wallZ(b, 'brownWall', z1, PARLOR_DOOR.x0, PARLOR_DOOR.x1, DOOR_TOP, ceil, -1);
       // dark wainscot all round
-      wainscot(b, 'darkWood', { axis: 'x', at: x0, from: z0, to: z1, side: 1 }, H, 1.05, 1.2);
+      wainscot(b, 'darkWood', { axis: 'x', at: x0, from: z0, to: SECRET.z - SECRET.w / 2, side: 1 }, H, 1.05, 1.2);
+      wainscot(b, 'darkWood', { axis: 'x', at: x0, from: SECRET.z + SECRET.w / 2, to: z1, side: 1 }, H, 1.05, 1.2);
       wainscot(b, 'darkWood', { axis: 'x', at: x1, from: z0, to: z1, side: -1 }, H, 1.05, 1.2);
       wainscot(b, 'darkWood', { axis: 'z', at: z0, from: x0, to: -1.95, side: 1 }, H, 1.05, 1.1);
       wainscot(b, 'darkWood', { axis: 'z', at: z0, from: 1.95, to: x1, side: 1 }, H, 1.05, 1.1);
@@ -124,6 +129,8 @@ export const Parlor = (props: { reflect: boolean }) => {
       <PanelDoor position={[x0 + 0.1, H, -35.6]} rotationY={Math.PI / 2} width={1.0} height={2.45} />
       <Frame position={[x0 + 0.03, H + 2.05, -32.6]} rotationY={Math.PI / 2} width={1.1} height={1.35} map={painting} gilt />
 
+      <SecretPanel />
+      <NurseryHorrors />
       <FloorMist center={[0, H, (z0 + z1) / 2]} size={[x1 - x0, z1 - z0]} color="#a8988a" opacity={0.22} />
       <DustSheet position={[5.55, H, -39.15]} rotationY={-0.6} size={[0.95, 1.1, 0.9]} back={0.6} seed={9} />
 

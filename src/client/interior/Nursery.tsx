@@ -337,15 +337,28 @@ export const Nursery = () => {
           startScare();
           neckGrind(0.25, 0.6);
         }
-        // 3) black, and her voice right at your ear
-        if (t > 0.95) fx.fade = Math.min(1, (t - 0.95) / 0.35);
+        // 3) every light dies: 2-3 seconds of darkness, her voice right at your ear,
+        //    one stutter of light that shows her standing far too close
+        if (t > 0.95 && t < 3.9) {
+          const flash = t > 2.55 && t < 2.68;
+          fx.fade = flash ? 0.35 : Math.min(0.96, (t - 0.95) / 0.12);
+          game.light = flash ? 0.6 : 0;
+          game.warm = flash ? 0.2 : 0;
+          game.lunge = flash ? 0.82 : 0;
+          game.dollVisible = flash;
+        }
         if (r.cue === 1 && t > 1.45) {
           r.cue = 2;
           playVoice('c_caught', { close: true, gain: 1.25 });
         }
-        // 4) back to the start of the passage, still dark, nothing restarts yet
-        if (r.cue === 2 && t > 3.7) {
+        if (r.cue === 2 && t > 2.5) {
           r.cue = 3;
+          breath(0.14);
+        }
+        if (t > 3.9) fx.fade = 1;
+        // 4) back to the start of the passage, still dark, nothing restarts yet
+        if (r.cue === 3 && t > 4.2) {
+          r.cue = 4;
           player.x = NURSERY_START.x;
           player.z = NURSERY_START.z;
           player.y = H;

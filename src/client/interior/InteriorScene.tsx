@@ -18,6 +18,7 @@ import { Corridor } from './rooms/Corridor';
 import { Parlor } from './rooms/Parlor';
 import { Nursery } from './Nursery';
 import { Memory } from './Memory';
+import { Maze } from './rooms/Maze';
 import { GirlScare } from './props/GirlScare';
 import { game } from './nurseryState';
 import { Player } from './Player';
@@ -32,7 +33,8 @@ const MOODS: Record<Zone, Mood> = {
   hall: { fog: '#1c262e', density: 0.024, sky: '#93abbd', ground: '#2a1e14', hemi: 2.05 },
   gallery: { fog: '#1a242c', density: 0.026, sky: '#8aa2b4', ground: '#241a12', hemi: 1.5 },
   corridor: { fog: '#140d09', density: 0.022, sky: '#7a5a3e', ground: '#120b07', hemi: 0.75 },
-  parlor: { fog: '#170f09', density: 0.022, sky: '#8f6c48', ground: '#1a100a', hemi: 0.85 },
+  parlor: { fog: '#140c08', density: 0.026, sky: '#7d5a3c', ground: '#160d08', hemi: 0.72 },
+  maze: { fog: '#0b0d0e', density: 0.06, sky: '#56646e', ground: '#0e0b09', hemi: 0.6 },
 };
 
 /** Fog colour/density and ambient tint ease between rooms as you walk. */
@@ -101,10 +103,11 @@ const Moonlight = () => {
 };
 
 /** Only draw rooms you could plausibly see. */
-const Culling = (props: { hall: RefObject<THREE.Group | null>; parlor: RefObject<THREE.Group | null> }) => {
+const Culling = (props: { hall: RefObject<THREE.Group | null>; parlor: RefObject<THREE.Group | null>; maze: RefObject<THREE.Group | null> }) => {
   useFrame(() => {
     if (props.hall.current) props.hall.current.visible = player.z > -23;
     if (props.parlor.current) props.parlor.current.visible = player.z < -19;
+    if (props.maze.current) props.maze.current.visible = player.z < -26 && player.y > 2.2;
   });
   return null;
 };
@@ -177,6 +180,7 @@ export const InteriorScene = (props: InteriorSceneProps) => {
   const [dpr, setDpr] = useState(() => Math.min(window.devicePixelRatio, low ? 1.2 : 1.6));
   const hallRef = useRef<THREE.Group>(null);
   const parlorRef = useRef<THREE.Group>(null);
+  const mazeRef = useRef<THREE.Group>(null);
   return (
     <Canvas
       frameloop={props.paused ? 'never' : 'always'}
@@ -201,12 +205,15 @@ export const InteriorScene = (props: InteriorSceneProps) => {
         <Corridor />
         <Nursery />
         <Memory />
+        <group ref={mazeRef}>
+          <Maze />
+        </group>
         <GirlScare />
         <group ref={parlorRef}>
           <Parlor reflect={!low} />
         </group>
       </Suspense>
-      <Culling hall={hallRef} parlor={parlorRef} />
+      <Culling hall={hallRef} parlor={parlorRef} maze={mazeRef} />
       <Player onStep={props.onStep} onZone={props.onZone} />
       {props.paused ? null : <Director onEvent={props.onEvent} />}
       <EffectComposer multisampling={0} enableNormalPass={false}>

@@ -16,6 +16,10 @@ export const GALLERY = { z0: -14, z1: -11.2 } as const;
 export const CORRIDOR = { x0: -1.6, x1: 1.6, z0: -30, z1: -14.3, ceil: H + 3.5 } as const;
 export const PARLOR = { x0: -6.5, x1: 6.5, z0: -40, z1: -30.3, ceil: H + 4.4 } as const;
 export const PARLOR_DOOR = { x0: -0.9, x1: 0.9 } as const;
+/** The forgotten maze, hidden behind the nursery's left wall (upper floor). */
+export const MAZE = { x0: -23.3, x1: -7.3, z0: -47, z1: -31, cols: 8, rows: 8, cell: 2, ceil: H + 3.0 } as const;
+/** The secret panel in the nursery's left wall that opens onto the maze. */
+export const SECRET = { z: -38, w: 1.3 } as const;
 
 export const SPAWN = { x: 0.6, z: 1.7, yaw: 0.12, pitch: 0.06 } as const;
 
@@ -50,6 +54,9 @@ export const REGIONS: Region[] = [
   // doorway + parlor
   { x0: PARLOR_DOOR.x0, x1: PARLOR_DOOR.x1, z0: PARLOR.z1 - 0.2, z1: CORRIDOR.z0 + 0.2, height: () => H },
   { ...PARLOR, height: () => H },
+  // the hidden passage and the maze behind the nursery (walkable once revealed; walls come from mazeHook)
+  { x0: MAZE.x1 - 0.2, x1: PARLOR.x0 + 0.15, z0: SECRET.z - SECRET.w / 2, z1: SECRET.z + SECRET.w / 2, height: () => H },
+  { x0: MAZE.x0, x1: MAZE.x1, z0: MAZE.z0, z1: MAZE.z1, height: () => H },
 ];
 
 /** Furniture & columns. level 0 = ground floor, 1 = upper floor. */
@@ -96,6 +103,7 @@ export const PLACE = {
     { x: 3.0, z: -38.2, rot: -0.55, big: false },
   ],
   chest: { x: 4.4, z: -33.2, rot: -0.35 },
+  crib: { x: -5.25, z: -31.55, rot: 0 },
   parlorChandelier: { x: 0, z: -35.2, y: H + 2.9 },
   parlorWindow: { z0: -36.6, z1: -33.0 },
 } as const;
@@ -141,6 +149,7 @@ export const BLOCKERS: Blocker[] = [
   ...PLACE.cabinets.map((c) => box(c.x, PARLOR.z0 + 0.3, c.w / 2, 0.35, 1)),
   ...PLACE.wingbacks.map((c) => box(c.x, c.z, c.big ? 0.65 : 0.55, c.big ? 0.65 : 0.55, 1)),
   box(PLACE.chest.x, PLACE.chest.z, 0.75, 0.45, 1),
+  box(-5.25, -31.55, 0.75, 0.45, 1),
 ];
 
 /** Where the nursery doll stands (upper floor), facing the parlour doors. */
@@ -149,7 +158,10 @@ export const DOLL_SPOT = { x: 0, z: -28.3 } as const;
 export const NURSERY_START = { x: 0, z: -15.4 } as const;
 
 /** Run-time gates: the parlour doors (closed until the doll lets you pass) and the doll herself. */
-export const gates = { parlor: false, doll: false };
+export const gates = { parlor: false, doll: false, maze: false };
+
+/** Maze walls (set by maze.ts once today's maze is generated). */
+export const mazeHook: { solid: ((x: number, z: number) => boolean) | null } = { solid: null };
 
 /** Floor height at (x,z) for a body currently at height y, or null if not walkable. */
 export const floorAt = (x: number, z: number, y: number): number | null => {
@@ -167,6 +179,11 @@ export const floorAt = (x: number, z: number, y: number): number | null => {
     // closed double doors at the end of the passage
     if (!gates.parlor && z < CORRIDOR.z0 + 0.3 && z > PARLOR.z1 - 0.45 && x > CORRIDOR.x0 && x < CORRIDOR.x1) return null;
     if (gates.doll && Math.abs(x - DOLL_SPOT.x) < 0.42 && Math.abs(z - DOLL_SPOT.z) < 0.42) return null;
+    // the secret panel and the maze behind it
+    if (x < PARLOR.x0 + 0.05) {
+      if (!gates.maze) return null;
+      if (mazeHook.solid?.(x, z)) return null;
+    }
   }
   return best;
 };
@@ -186,9 +203,10 @@ export const standAt = (x: number, z: number, y: number): number | null => {
   return centre;
 };
 
-export type Zone = 'hall' | 'gallery' | 'corridor' | 'parlor';
+export type Zone = 'hall' | 'gallery' | 'corridor' | 'parlor' | 'maze';
 
-export const zoneAt = (z: number, y: number): Zone => {
+export const zoneAt = (z: number, y: number, x = 0): Zone => {
+  if (y > 2.2 && x < PARLOR.x0 - 0.2 && z < CORRIDOR.z0) return 'maze';
   if (z <= PARLOR.z1 + 0.1) return 'parlor';
   if (z <= CORRIDOR.z1) return 'corridor';
   return y > 2.2 ? 'gallery' : 'hall';
@@ -199,6 +217,7 @@ export const ZONE_TITLE: Record<Zone, string> = {
   gallery: 'The Upper Gallery',
   corridor: 'The Nursery Passage',
   parlor: 'The Nursery',
+  maze: 'The Forgotten Maze',
 };
 
 // Warm practical lights. A fixed pool of real point lights is moved to the

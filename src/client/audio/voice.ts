@@ -25,8 +25,19 @@ export const VOICE = {
   m_forget: 1.75,
   m_forgot: 1.8,
   m_thanks: 1.8,
-} as const;
-export type VoiceId = keyof typeof VOICE;
+  z_find: 5.55,
+  z_wrong1: 2.21,
+  z_wrong2: 2.02,
+  z_wrong3: 2.28,
+  z_yes: 1.9,
+  z_lost: 1.68,
+  z_cold: 2.02,
+  z_behind: 1.99,
+  z_see: 1.44,
+  z_remember: 1.54,
+  ...Object.fromEntries('abcdefghijklmnopqrstuvwxyz'.split('').map((c) => [`l_${c}`, 0.9])),
+} as Record<string, number>;
+export type VoiceId = string;
 
 const buffers = new Map<VoiceId, AudioBuffer>();
 const loading = new Map<VoiceId, Promise<void>>();

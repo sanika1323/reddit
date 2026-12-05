@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { resetNurserySave } from '../interior/nurseryState';
 import { resetMemorySave } from '../interior/memoryState';
+import { resetWordSave } from '../interior/maze';
 import { EstateScene } from '../landing/Scene';
 import { onHaunt } from '../landing/haunt';
 import { setVolume, startAmbience, thunder, uiTick, whisper } from '../audio/ambience';
@@ -107,6 +108,7 @@ export const Landing = () => {
       if (id === 'new') {
         resetNurserySave();
         resetMemorySave();
+        resetWordSave();
       }
       setStage('leaving');
       window.setTimeout(() => setStage(id === 'continue' ? 'interior' : 'call'), 1400);

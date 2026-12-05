@@ -34,7 +34,7 @@ export const Player = (props: {
     player.yaw = d?.yaw ?? SPAWN.yaw;
     player.pitch = d?.pitch ?? SPAWN.pitch;
     footY.current = player.y;
-    player.zone = zoneAt(player.z, player.y);
+    player.zone = zoneAt(player.z, player.y, player.x);
     props.onZone?.(player.zone);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -125,7 +125,7 @@ export const Player = (props: {
     camera.position.set(player.x + jx * 0.4, footY.current + EYE + bobY + breathe + jy * 0.4, player.z);
     camera.rotation.set(player.pitch + Math.sin(bob.current.phase * 0.5) * 0.004 + jy, player.yaw + jx, jx * 0.5, 'YXZ');
 
-    const zone = zoneAt(player.z, player.y);
+    const zone = zoneAt(player.z, player.y, player.x);
     if (zone !== player.zone) {
       player.zone = zone;
       props.onZone?.(zone);
