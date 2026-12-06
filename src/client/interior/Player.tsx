@@ -64,7 +64,7 @@ export const Player = (props: {
     input.lookDY = 0;
 
     // move (relative to where you're facing; yaw 0 looks down -z)
-    const free = input.enabled && !player.locked;
+    const free = input.enabled && !player.locked && !player.pinned;
     let f = free ? input.forward : 0;
     let s = free ? input.strafe : 0;
     const len = Math.hypot(f, s);

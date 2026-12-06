@@ -87,6 +87,7 @@ export const Nursery = () => {
     const rs = run.current;
     rs.ready = true;
     player.locked = false;
+    player.pinned = false;
     player.look = null;
     game.phase = done ? 'done' : 'idle';
     game.door = done ? 1 : 0;
@@ -126,6 +127,7 @@ export const Nursery = () => {
       stopVoices();
       undertone(0, 0.3);
       player.locked = false;
+      player.pinned = false;
       player.look = null;
       fx.fade = 0;
       game.timer = false;
@@ -139,9 +141,23 @@ export const Nursery = () => {
     run.current.cue = 0;
   };
 
+  /** Put the player at the start of the passage and hold them there (they can still look around). */
+  const pinAtStart = () => {
+    player.x = NURSERY_START.x;
+    player.z = NURSERY_START.z;
+    player.y = H;
+    player.yaw = 0;
+    player.pitch = 0.02;
+    player.snap = true;
+    player.look = null;
+    player.locked = false;
+    player.pinned = true;
+  };
+
   /** A fresh, unpredictable run of the game, from the start of the passage. */
   const freshRun = () => {
     const r = run.current;
+    player.pinned = false;
     game.timeLeft = ROUND_TIME;
     game.timer = true;
     r.redCount = 0;
@@ -186,6 +202,7 @@ export const Nursery = () => {
             // you have heard her before: straight to the start of the game
             r.atStart = 0;
             r.waitFor = rand(1.2, 2.4);
+            pinAtStart();
             go('await');
           } else {
             go('intro');
@@ -359,14 +376,7 @@ export const Nursery = () => {
         // 4) back to the start of the passage, still dark, nothing restarts yet
         if (r.cue === 3 && t > 4.2) {
           r.cue = 4;
-          player.x = NURSERY_START.x;
-          player.z = NURSERY_START.z;
-          player.y = H;
-          player.yaw = 0;
-          player.pitch = 0.02;
-          player.snap = true;
-          player.look = null;
-          player.locked = false;
+          pinAtStart();
           resetGirl();
           game.light = 0;
           game.warm = 0.3;
@@ -379,17 +389,13 @@ export const Nursery = () => {
         break;
       }
       case 'await': {
-        // the game only starts again once you are really standing at the start
+        // you are held at the start of the passage until a fresh run begins
         fx.fade = Math.max(0, fx.fade - dt / 1.0);
         game.warm += (0.3 - game.warm) * Math.min(1, dt * 2);
         game.light += (0 - game.light) * Math.min(1, dt * 3);
-        const atStart = inPassage && player.z >= NURSERY_START.z - 0.6;
-        if (atStart && fx.fade < 0.05) r.atStart += dt;
-        else r.atStart = 0;
-        if (inPassage && !atStart && player.z < NURSERY_START.z - 1.0 && !r.warned) {
-          r.warned = true;
-          say('Go back to where you started.');
-        }
+        player.pinned = true;
+        if (Math.hypot(player.x - NURSERY_START.x, player.z - NURSERY_START.z) > 0.05) pinAtStart();
+        if (fx.fade < 0.05) r.atStart += dt;
         if (r.atStart > r.waitFor) {
           fx.fade = 0;
           freshRun();
