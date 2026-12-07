@@ -1,16 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { ringPhone, staticBurst, whisper } from '../audio/ambience';
+import { playVoice } from '../audio/voice';
+import { LINES as VOICE_LINES } from '../audio/lines';
 
-// The hook of the story: a call at midnight from your brother.
+// The hook of the story: a call at midnight. A little girl's voice, calling you
+// as if you were family. She has been calling people like this for a long time.
 
-const LINES: Array<{ text: string; at: number; glitch?: boolean }> = [
-  { text: '…hello? Can you hear me?', at: 600 },
-  { text: "It's Eli. I'm inside the Blackwell house.", at: 3200 },
-  { text: "The door I came in through… it isn't there anymore.", at: 6600 },
-  { text: "There's something in here with me. It hums when the lights go out.", at: 10600 },
-  { text: "Please. Come and get me. And whatever you do, don't let the d—", at: 15200, glitch: true },
+const SCRIPT: Array<{ id: string; gap: number; glitch?: boolean }> = [
+  { id: 'i_hello', gap: 1.4 },
+  { id: 'i_me', gap: 1.1 },
+  { id: 'i_waiting', gap: 1.3 },
+  { id: 'i_come', gap: 0.8, glitch: true },
 ];
-const CALL_END = 19000;
+let acc = 600;
+const LINES = SCRIPT.map((l) => {
+  const at = acc;
+  acc += ((VOICE_LINES[l.id]?.dur ?? 2) + l.gap) * 1000;
+  return { id: l.id, text: VOICE_LINES[l.id]?.text ?? '', at, glitch: l.glitch };
+});
+const CALL_END = acc + 1200;
 
 type Phase = 'ringing' | 'talking' | 'ended' | 'night';
 
@@ -30,8 +38,9 @@ export const IntroCall = (props: { onEnter: () => void; onBack: () => void }) =>
     const timers = LINES.map((l, i) =>
       window.setTimeout(() => {
         setShown(i + 1);
-        if (l.glitch) staticBurst(1.6, 0.35);
-        else if (i === 3) whisper();
+        playVoice(l.id, { phone: true, gain: 1.1 });
+        if (l.glitch) window.setTimeout(() => staticBurst(1.4, 0.3), (VOICE_LINES[l.id]?.dur ?? 2) * 1000 + 300);
+        else if (i === 2) whisper();
       }, l.at)
     );
     const clock = window.setInterval(() => setSecs((s) => s + 1), 1000);
@@ -62,8 +71,8 @@ export const IntroCall = (props: { onEnter: () => void; onBack: () => void }) =>
       {phase === 'ringing' && (
         <div className="noge-phone is-ringing">
           <p className="noge-clock">00:00</p>
-          <p className="noge-caller">Eli</p>
-          <p className="noge-sub">brother · incoming call</p>
+          <p className="noge-caller">Sister</p>
+          <p className="noge-sub">unknown number · incoming call</p>
           <div className="noge-call-actions">
             <button type="button" className="noge-decline" disabled aria-label="Decline (you can't)">
               <span />
@@ -78,7 +87,7 @@ export const IntroCall = (props: { onEnter: () => void; onBack: () => void }) =>
 
       {(phase === 'talking' || phase === 'ended') && (
         <div className="noge-phone is-live">
-          <p className="noge-caller">Eli</p>
+          <p className="noge-caller">Sister</p>
           <p className="noge-sub">{phase === 'ended' ? 'call ended' : `${mm}:${ss}`}</p>
           <div className="noge-wave" aria-hidden>
             {Array.from({ length: 24 }, (_, i) => (
@@ -99,7 +108,7 @@ export const IntroCall = (props: { onEnter: () => void; onBack: () => void }) =>
         <div className="noge-night">
           <p className="noge-night-kicker">Night 1</p>
           <h2>The Gate Was Open</h2>
-          <p>By the time you reach Blackwell Estate, the gate is already open. As if someone was expecting you.</p>
+          <p>You do not have a sister. But the voice knew your name, and the address on the screen is real: Blackwell Estate. By the time you get there, the gate is already open. As if someone was expecting you.</p>
           <button type="button" className="noge-item is-active" onClick={props.onEnter}>
             <span className="noge-item-orn" aria-hidden />
             Enter the house

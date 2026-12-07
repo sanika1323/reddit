@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { flameTexture, glowTexture } from '../textures';
 import { M } from '../materials';
 import { game } from '../nurseryState';
+import { roomLight } from '../bedroomState';
 import { ihaunt } from '../haunt';
 import { LIGHT_ANCHORS } from '../layout';
 import { GeoBuilder } from '../../landing/builder';
@@ -397,7 +398,7 @@ export const LightPool = (props: { count: number }) => {
       const dx = a.pos[0] - cp.x;
       const dy = (a.pos[1] - cp.y) * 1.6; // floors matter more than distance
       const dz = a.pos[2] - cp.z;
-      e.s = a.intensity / (1 + dx * dx + dy * dy + dz * dz);
+      e.s = (a.intensity * (a.room ? Math.min(1, roomLight[a.room]) : 1)) / (1 + dx * dx + dy * dy + dz * dz);
     }
     scored.sort((p, q) => q.s - p.s);
     const want = new Set(scored.slice(0, props.count).map((e) => e.i));
@@ -434,7 +435,7 @@ export const LightPool = (props: { count: number }) => {
       L.position.set(a.pos[0], a.pos[1], a.pos[2]);
       L.color.set(a.color);
       L.distance = a.distance;
-      L.intensity = a.intensity * (state.level[k] ?? 0) * fl * ihaunt.power * (a.passage ? game.warm : 1);
+      L.intensity = a.intensity * (state.level[k] ?? 0) * fl * ihaunt.power * (a.passage ? game.warm : 1) * (a.room ? roomLight[a.room] : 1);
     }
   });
 

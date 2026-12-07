@@ -4,6 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { input } from './input';
 import { EYE, SPAWN, standAt, zoneAt, type Zone } from './layout';
 import { player } from './playerState';
+import { listener } from '../audio/voice';
 
 const WALK = 2.35;
 const TURN_RATE = 1.9;
@@ -122,7 +123,11 @@ export const Player = (props: {
     const jx = sh ? (Math.random() - 0.5) * 0.09 * sh : 0;
     const jy = sh ? (Math.random() - 0.5) * 0.09 * sh : 0;
 
-    camera.position.set(player.x + jx * 0.4, footY.current + EYE + bobY + breathe + jy * 0.4, player.z);
+    camera.position.set(player.x + jx * 0.4, footY.current + EYE - player.eyeDrop + bobY + breathe + jy * 0.4, player.z);
+    listener.x = player.x;
+    listener.y = footY.current + EYE;
+    listener.z = player.z;
+    listener.yaw = player.yaw;
     camera.rotation.set(player.pitch + Math.sin(bob.current.phase * 0.5) * 0.004 + jy, player.yaw + jx, jx * 0.5, 'YXZ');
 
     const zone = zoneAt(player.z, player.y, player.x);

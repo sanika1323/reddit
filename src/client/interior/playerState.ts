@@ -13,6 +13,8 @@ export const player = {
   locked: false,
   /** can look around but not walk (held in place, e.g. at the start of the passage) */
   pinned: false,
+  /** lowers the eyes (sitting down), metres */
+  eyeDrop: 0,
   /** while set, the camera turns to look at this point */
   look: null as null | [number, number, number],
   /** camera shake amount 0..1 (decays) */

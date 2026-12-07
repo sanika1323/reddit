@@ -9,7 +9,7 @@ import { NurseryDoll, HEAD_CY, NECK_Y } from './props/NurseryDoll';
 import { PanelDoor } from './props/Furniture';
 import { M } from './materials';
 import { heartbeat, longCreak, musicBox, neckGrind, redSting, releaseSting, staticBurst, whisper } from '../audio/ambience';
-import { breath, playVoice, preloadVoices, silence, stopVoices, undertone, type VoiceId } from '../audio/voice';
+import { breath, playVoice, preloadVoices, sayLines, silence, stopVoices, undertone, type VoiceId } from '../audio/voice';
 
 // "Don't let her move": red light / green light with the girl at the end of
 // the nursery passage. Lighting, her head, her voice and the sound design are
@@ -76,6 +76,8 @@ export const Nursery = () => {
     waitFor: 2,
     warned: false,
     introDone: false,
+    introEnd: 99,
+    retry: false,
     reason: '' as 'move' | 'time' | '',
     ready: false,
   });
@@ -158,6 +160,10 @@ export const Nursery = () => {
   const freshRun = () => {
     const r = run.current;
     player.pinned = false;
+    if (r.retry) {
+      r.retry = false;
+      playVoice('p_again', { from: HEAD_WORLD });
+    }
     game.timeLeft = ROUND_TIME;
     game.timer = true;
     r.redCount = 0;
@@ -196,7 +202,7 @@ export const Nursery = () => {
         game.light += (0 - game.light) * Math.min(1, dt * 2);
         game.warm += (1 - game.warm) * Math.min(1, dt * 2);
         if (inPassage && player.z < NURSERY_START.z + 0.35) {
-          preloadVoices(['p_here', 'p_closer', 'p_find', 'p_look', 'g_1', 'g_2', 'g_3', 'r_see', 'r_move', 'c_caught', 'w_found']);
+          preloadVoices(['p_game', 'p_rule1', 'p_rule2', 'p_ready', 'p_saw', 'p_again', 'g_1', 'g_2', 'g_3', 'r_see', 'r_move', 'w_found']);
           resetGirl();
           if (r.introDone) {
             // you have heard her before: straight to the start of the game
@@ -222,23 +228,11 @@ export const Nursery = () => {
         }
         if (r.cue === 1 && t > 1.0) {
           r.cue = 2;
-          voice('p_here');
+          // she explains her game, playful, from the end of the passage
+          r.introEnd = 1.0 + sayLines(['p_game', 'p_rule1', 'p_rule2', 'p_ready'], { from: HEAD_WORLD, gap: [0.7, 0.5, 0.9, 0.2] });
         }
-        if (r.cue === 2 && t > 3.9) {
-          r.cue = 3;
-          voice('p_closer');
-        }
-        if (r.cue === 3 && t > 7.6) {
-          r.cue = 4;
-          voice('p_find');
-        }
-        if (r.cue === 4 && t > 10.9) {
-          r.cue = 5;
-          breath(0.1);
-          playVoice('p_look', { close: true, gain: 0.9 });
-        }
-        game.light = smooth((t - 13.6) / 0.8);
-        if (t > 14.2) {
+        game.light = r.cue >= 2 ? smooth((t - (r.introEnd - 0.8)) / 0.8) : 0;
+        if (r.cue >= 2 && t > r.introEnd + 0.2) {
           r.introDone = true;
           player.locked = false;
           player.look = null;
@@ -366,7 +360,8 @@ export const Nursery = () => {
         }
         if (r.cue === 1 && t > 1.45) {
           r.cue = 2;
-          playVoice('c_caught', { close: true, gain: 1.25 });
+          playVoice('p_saw', { close: true, gain: 1.2 });
+          r.retry = true;
         }
         if (r.cue === 2 && t > 2.5) {
           r.cue = 3;

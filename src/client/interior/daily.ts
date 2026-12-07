@@ -18,9 +18,26 @@ const hash = (s: string) => {
   return h >>> 0;
 };
 
-/** Deterministic PRNG (mulberry32) for a named stream of today's challenge. */
+/** Which playthrough this is: bumped on every New Game, so each new game gets new letters. */
+export const runId = (): number => {
+  try {
+    return Number(window.localStorage.getItem('noge:run') ?? '0') || 0;
+  } catch {
+    return 0;
+  }
+};
+
+export const nextRun = () => {
+  try {
+    window.localStorage.setItem('noge:run', String(runId() + 1));
+  } catch {
+    /* storage unavailable */
+  }
+};
+
+/** Deterministic PRNG (mulberry32) for a named stream of this playthrough's challenge. */
 export const dailyRng = (stream: string) => {
-  let a = hash(`${dayKey()}:${stream}`);
+  let a = hash(`${dayKey()}:${runId()}:${stream}`);
   return () => {
     a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
@@ -29,58 +46,13 @@ export const dailyRng = (stream: string) => {
   };
 };
 
-/** Five-letter words, each with five different letters. */
+/**
+ * Her words: real five-letter words (each with five different letters) from
+ * her story: a lonely child, a telephone nobody answered, waiting by the window.
+ */
 export const WORDS = [
-  'HAUNT',
-  'GRAVE',
-  'CRYPT',
-  'CURSE',
-  'SHADE',
-  'BONES',
-  'DEMON',
-  'GHOST',
-  'MOURN',
-  'NIGHT',
-  'SPINE',
-  'CHOKE',
-  'WRATH',
-  'FANGS',
-  'DIRGE',
-  'TOMBS',
-  'BLADE',
-  'WITCH',
-  'CLOAK',
-  'FIEND',
-  'GHOUL',
-  'LURKS',
-  'SWAMP',
-  'CHAIN',
-  'FROST',
-  'STARE',
-  'CRIES',
-  'MOTHS',
-  'WAKES',
-  'BURNT',
-  'RAVEN',
-  'CROWS',
-  'HYMNS',
-  'TEARS',
-  'BLIND',
-  'FAINT',
-  'CHILD',
-  'ANGEL',
-  'NOISE',
-  'DUSKY',
-  'CRAWL',
-  'SPOIL',
-  'GRIME',
-  'SHRUG',
-  'PLANK',
-  'COUGH',
-  'DREAM',
-  'SCARE',
-  'VOICE',
-  'WOUND',
+  'ALONE', 'PHONE', 'CHILD', 'VOICE', 'HOPED', 'DIALS', 'RINGS', 'CRIED', 'TEARS', 'NIGHT',
+  'LIGHT', 'GHOST', 'DREAM', 'WAITS', 'HOUSE', 'HEART', 'MOURN', 'YEARN', 'LOVED', 'ANGEL',
 ].filter((w) => w.length === 5 && new Set(w).size === 5);
 
 export const dailyWord = () => {

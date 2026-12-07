@@ -8,8 +8,10 @@ import { player } from './playerState';
 import { fx, say, startScare } from './fx';
 import { chest, NURSERY_CHEST_LID as LID_NAME, memory, memoryDone, MEMORY_CONFIG as CFG, saveMemoryDone, TOYS, type MemoryPhase } from './memoryState';
 import { clockwork, resolveChord, strayNote, toySound, type ToyId } from '../audio/toys';
-import { creak, releaseSting } from '../audio/ambience';
-import { playVoice, stopVoices, undertone, type VoiceId } from '../audio/voice';
+import { creak, doorSlam, whisper } from '../audio/ambience';
+import { LINES } from '../audio/lines';
+import { bedroom, BEDROOM_DOOR } from './bedroomState';
+import { playVoice, sayLines, stopVoices, undertone, type VoiceId } from '../audio/voice';
 
 // "Remember me": the nursery chest opens as you come near, four toys rise
 // out of it, circle above it and stop one by one in the order she wants you
@@ -214,6 +216,9 @@ export const Memory = () => {
     reform: false,
     ready: false,
     rattle: 0,
+    introEnd: 99,
+    cueAt: 0,
+    dim: false,
     spoke: false,
     hinted: false,
     wantLock: false,
@@ -240,19 +245,21 @@ export const Memory = () => {
         mazeState.solved = true;
         mazeState.lockOpen = false;
         player.locked = false;
-        playVoice('z_yes', { close: true });
+        sayLines(['s_yes', 's_show'], { close: true, gap: 0.5 });
         clockwork(12);
         say('The lock gives way.');
         return true;
       }
       // wrong: she does not like that
       mazeState.wrong++;
-      const lines: VoiceId[] = ['z_wrong1', 'z_wrong2', 'z_wrong3'];
-      playVoice(lines[(mazeState.wrong - 1) % 3] ?? 'z_wrong1', { close: true, gain: 1.15 });
+      // first a sad "That's not it...", then the supernatural "You forgot again?"
+      const ghostly = mazeState.wrong % 2 === 0;
+      playVoice(ghostly ? 's_again' : 's_notit', { close: true, gain: ghostly ? 1.2 : 1.0 });
       creak(0.35);
-      fx.distort = 0.55;
-      fx.blood = 0.45;
-      player.shake = 0.45;
+      fx.distort = ghostly ? 0.8 : 0.4;
+      fx.blood = ghostly ? 0.6 : 0.25;
+      player.shake = ghostly ? 0.6 : 0.3;
+      if (ghostly) whisper();
       r.rattle = 1;
       if (mazeState.wrong % 3 === 0) {
         mazeState.lockOpen = false;
@@ -340,10 +347,10 @@ export const Memory = () => {
     memory.step = 0;
     memory.input = 0;
     memory.showAttempts = false;
-    r.nextStep = memory.round === 0 && memory.attempts === CFG.attempts ? 0.9 : 2.0;
+    r.nextStep = 1.9;
     r.stray = -1;
     go('SHOWING_SEQUENCE');
-    if (r.nextStep > 1) voice('m_watch');
+    voice('t_watch');
   };
 
   const fail = () => {
@@ -373,12 +380,12 @@ export const Memory = () => {
     if (chest.locked) {
       if (near && !mazeState.revealed && !r.spoke) {
         r.spoke = true;
-        playVoice('z_find', { gain: 1.05, pan: 0 });
+        const spoken = sayLines(['s_look', 's_fav', 's_forgot', 's_help'], { from: [center.x, H + 1.0, center.z], gap: [0.6, 0.8, 0.5, 0.6] });
         creak(0.15);
         window.setTimeout(() => {
           mazeState.revealed = true;
           gates.maze = true;
-        }, 5600);
+        }, spoken * 1000);
       }
       const atLock = player.y > 2.2 && distToChest < 2.6;
       if (atLock && mazeState.revealed && !r.hinted) {
@@ -485,17 +492,9 @@ export const Memory = () => {
         // her voice from somewhere in the room, with long pauses
         if (r.cue === 0 && t > 0.4) {
           r.cue = 1;
-          voice('m_play');
+          r.introEnd = 0.4 + sayLines(['t_look', 't_every', 't_game'], { from: [center.x, H + 1.6, center.z], gap: [0.6, 0.9, 0.6] });
         }
-        if (r.cue === 1 && t > 4.0) {
-          r.cue = 2;
-          voice('m_remember');
-        }
-        if (r.cue === 2 && t > 6.9) {
-          r.cue = 3;
-          voice('m_watch');
-        }
-        if (t > 8.8) startShowing();
+        if (r.cue === 1 && t > r.introEnd) startShowing();
         break;
       }
       case 'SHOWING_SEQUENCE': {
@@ -609,6 +608,7 @@ export const Memory = () => {
       case 'ROUND_COMPLETED': {
         if (r.cue === 0 && t > 0.5) {
           r.cue = 1;
+          voice('t_still', true);
           clockwork(10);
           r.toys.forEach((toy) => {
             toy.glow = 0.8;
@@ -664,28 +664,53 @@ export const Memory = () => {
         break;
       }
       case 'GAME_COMPLETED': {
-        if (r.cue === 0 && t < 50) {
+        if (memory.t >= 99) break; // reloaded after it was solved: nothing more to say here
+        if (r.cue === 0) {
           r.cue = 1;
-          // solved for today: it must never ask again
+          // solved for this playthrough: it must never ask again
           memory.done = true;
           saveMemoryDone();
           resolveChord();
-          undertone(0, 3);
           r.toys.forEach((toy) => {
             toy.glow = 1;
-            toy.hold = 3.2;
+            toy.hold = 2.6;
           });
         }
-        if (r.cue === 1 && t > 1.6 && t < 50) {
+        if (r.cue === 1 && t > 1.4) {
           r.cue = 2;
-          releaseSting();
-          voice('m_thanks');
+          // "You remembered all of them..." — a long pause — "But... there's something else."
+          sayLines(['t_all', 't_else'], { close: true, gap: [2.6, 0] });
         }
-        if (r.cue === 2 && t > 4.6 && t < 50) {
+        if (r.cue === 2 && t > 1.4 + (LINES.t_all?.dur ?? 2) + 2.6 + (LINES.t_else?.dur ?? 2) + 0.6) {
           r.cue = 3;
-          memory.done = true;
-          saveMemoryDone();
-          say('She remembers you.');
+          r.cueAt = t;
+          // the toys stop, the music box dies, the nursery goes silent
+          undertone(0, 0.3);
+          r.toys.forEach((toy) => {
+            toy.glow = 0;
+            toy.hold = 0;
+          });
+          r.dim = true;
+        }
+        if (r.cue === 3 && t > r.cueAt + 2.6) {
+          r.cue = 4;
+          // something downstairs: a thud, a creak, then her voice from the ground floor
+          doorSlam();
+          window.setTimeout(() => creak(0.12), 900);
+          r.cueAt = t;
+        }
+        if (r.cue === 4 && t > r.cueAt + 2.2) {
+          r.cue = 5;
+          const total = sayLines(['t_played', 't_nomore', 't_show', 't_bedroom', 't_waiting', 't_find'], {
+            from: BEDROOM_DOOR,
+            muffled: true,
+            gain: 1.5,
+            gap: [1.4, 1.4, 1.6, 0.8, 0.8, 0],
+          });
+          window.setTimeout(() => {
+            if (bedroom.phase === 'locked') bedroom.phase = 'calling';
+            say('Her voice came from downstairs.');
+          }, Math.max(4000, total * 1000 - 6000));
         }
         break;
       }
@@ -766,7 +791,7 @@ export const Memory = () => {
       // illumination
       if (!frozen) {
         if (toy.hold > 0) toy.hold -= dt;
-        else toy.glow = Math.max(memory.phase === 'GAME_COMPLETED' ? 0.25 : 0, toy.glow - dt * 0.9);
+        else toy.glow = Math.max(memory.phase === 'GAME_COMPLETED' && !r.dim ? 0.25 : 0, toy.glow - dt * 0.9);
       }
       const gl2 = frozen ? 0 : toy.glow;
       const m = (g.getObjectByName('pick') as THREE.Mesh | undefined)?.material as THREE.MeshStandardMaterial | undefined;

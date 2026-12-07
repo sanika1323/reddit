@@ -150,7 +150,20 @@ const hairEnds = () => {
 };
 
 /** The head group is named 'dollHead' so the game can turn it. */
-export const NurseryDoll = () => {
+/** Bent legs for when she sits (the body is lowered so the skirt rests on the seat). */
+const SEAT_DROP = 0.36;
+const buildSeatedLegs = () => {
+  const b = new GeoBuilder<Slot>();
+  for (const sx of [-1, 1]) {
+    b.add('lace', new THREE.CylinderGeometry(0.048, 0.044, 0.3, 12), [sx * 0.08, 0.45, 0.17], [Math.PI / 2, 0, 0]);
+    b.add('lace', new THREE.CylinderGeometry(0.042, 0.038, 0.36, 12), [sx * 0.08, 0.27, 0.32]);
+    b.add('boot', new THREE.SphereGeometry(0.06, 14, 10), [sx * 0.08, 0.06, 0.36], [0, 0, 0], [0.85, 0.8, 1.45]);
+    b.add('boot', new THREE.CylinderGeometry(0.046, 0.05, 0.12, 14), [sx * 0.08, 0.12, 0.33]);
+  }
+  return b.build();
+};
+
+export const NurseryDoll = (props: { seated?: boolean } = {}) => {
   const [faceTex, hairTex] = useTexture(['/girl-face.webp', '/doll-hair.webp']);
   const mats = useMemo(() => {
     if (faceTex) faceTex.colorSpace = THREE.SRGBColorSpace;
@@ -184,16 +197,22 @@ export const NurseryDoll = () => {
   }, [faceTex, hairTex]);
   const head = useMemo(() => buildHead(), []);
   const body = useMemo(() => buildBody(), []);
+  const legs = useMemo(() => (props.seated ? buildSeatedLegs() : null), [props.seated]);
   return (
     <group>
-      {[...body.entries()].map(([slot, g]) => (
-        <mesh key={slot} geometry={g} material={mats[slot]} castShadow={false} />
-      ))}
-      <group name="dollHead" position={[0, NECK_Y, 0]}>
-        {[...head.entries()].map(([slot, g]) => (
-          <mesh key={slot} geometry={g} material={mats[slot]} />
+      <group position={[0, props.seated ? -SEAT_DROP : 0, 0]}>
+        {[...body.entries()].map(([slot, g]) => (
+          <mesh key={slot} geometry={g} material={mats[slot]} castShadow={false} userData={{ slot }} />
         ))}
+        <group name="dollHead" position={[0, NECK_Y, 0]}>
+          {[...head.entries()].map(([slot, g]) => (
+            <mesh key={slot} geometry={g} material={mats[slot]} userData={{ slot }} />
+          ))}
+        </group>
       </group>
+      {legs
+        ? [...legs.entries()].map(([slot, g]) => <mesh key={`leg-${slot}`} geometry={g} material={mats[slot]} userData={{ slot }} />)
+        : null}
     </group>
   );
 };

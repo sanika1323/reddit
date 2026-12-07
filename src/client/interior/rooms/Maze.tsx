@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useTexture } from '@react-three/drei';
 import { Static } from '../props/Static';
 import { bx } from '../props/builders';
-import { WallCandelabra } from '../props/Lights';
+import { Candle, WallCandelabra } from '../props/Lights';
 import { H, MAZE, PARLOR, SECRET } from '../layout';
 import { player } from '../playerState';
 import { fx, say, startScare } from '../fx';
@@ -265,6 +265,15 @@ const buildWalls = (
   }
 };
 
+/** Two floor candles in front of each door, a little to either side. */
+const doorCandles = () =>
+  maze.doors.flatMap((d) =>
+    [-0.62, 0.62].map((lx) => ({
+      x: d.x + lx * Math.cos(d.rotY) + 0.32 * Math.sin(d.rotY),
+      z: d.z - lx * Math.sin(d.rotY) + 0.32 * Math.cos(d.rotY),
+    }))
+  );
+
 type DoorRun = {
   status: 'closed' | 'opening' | 'open' | 'slammed' | 'tried';
   t: number;
@@ -452,8 +461,11 @@ export const Maze = () => {
         ? 'Five letters. Find her word.'
         : `A letter: ${d.letter}`
     );
-    if (mazeState.found.length === 3)
-      run.current.scareAt = run.current.clock + rand(5, 9);
+    // her encouragement (delayed so it does not talk over a whispered letter)
+    const n = mazeState.found.length;
+    if (n === 1) playVoice('s_finding', { delay: 2.2 });
+    if (n === 2 || n === 4) playVoice('s_more', { delay: 2.2 });
+    if (n === 3) run.current.scareAt = run.current.clock + rand(6, 10);
   };
 
   useFrame((_, rawDt) => {
@@ -517,8 +529,16 @@ export const Maze = () => {
       r.power = r.flickerSeq.shift()![1];
     const candle = 0.85 + Math.sin(t * 13.1) * 0.07 + Math.sin(t * 7.3) * 0.06;
 
-    // the three nearest candles light the corridors (fixed light count)
-    const lamps = [...maze.lamps].sort(
+    // the nearest candles (wall sconces and the candles by every door) light the corridors
+    const lamps = [
+      ...maze.lamps.map((l) => ({
+        x: l.x + Math.sin(l.rotY) * 0.3,
+        y: H + 1.95,
+        z: l.z + Math.cos(l.rotY) * 0.3,
+        k: 1,
+      })),
+      ...doorCandles().map((c) => ({ x: c.x, y: H + 0.55, z: c.z, k: 0.8 })),
+    ].sort(
       (a, b) =>
         Math.hypot(a.x - player.x, a.z - player.z) -
         Math.hypot(b.x - player.x, b.z - player.z)
@@ -527,14 +547,10 @@ export const Maze = () => {
       const L = obj as THREE.PointLight;
       const lp = lamps[i];
       if (!L || !lp) return;
-      L.position.set(
-        lp.x + Math.sin(lp.rotY) * 0.3,
-        H + 1.95,
-        lp.z + Math.cos(lp.rotY) * 0.3
-      );
+      L.position.set(lp.x, lp.y, lp.z);
       L.intensity =
         mazeState.revealed && player.x < PARLOR.x0 + 3
-          ? 15 * candle * r.power
+          ? 18 * lp.k * candle * r.power
           : 0;
     });
 
@@ -544,7 +560,7 @@ export const Maze = () => {
         camera.position.y + 0.3,
         camera.position.z
       );
-      near.current.intensity = inMaze ? 4.2 * Math.max(0.05, r.power) : 0;
+      near.current.intensity = inMaze ? 10 * Math.max(0.08, r.power) : 0;
     }
 
     // --- doors ---------------------------------------------------------------
@@ -821,12 +837,16 @@ export const Maze = () => {
       <pointLight
         ref={near}
         color="#93a3b0"
-        distance={6}
-        decay={1.6}
+        distance={7.5}
+        decay={1.5}
         intensity={0}
       />
+      {/* a pair of candles on the floor beside every door, so the doors can be found */}
+      {doorCandles().map((c, i) => (
+        <Candle key={`dc${i}`} position={[c.x, H, c.z]} height={0.16 + (i % 3) * 0.07} seed={i * 1.7} halo={0.5} />
+      ))}
       <group ref={lightGroup}>
-        {[0, 1, 2].map((i) => (
+        {[0, 1, 2, 3].map((i) => (
           <pointLight
             key={i}
             color="#ffa25a"

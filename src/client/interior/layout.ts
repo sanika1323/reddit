@@ -25,6 +25,8 @@ export const SPAWN = { x: 0.6, z: 1.7, yaw: 0.12, pitch: 0.06 } as const;
 
 /** The only other door on the ground floor (left wall). */
 export const HALL_DOOR = { z: -8.6, width: 1.3, height: 2.8 } as const;
+/** The girl's bedroom: ground floor, behind the double door in the hall's left wall. */
+export const BEDROOM = { x0: -17, x1: -10, z0: -12.6, z1: -4.6, ceil: 4.2 } as const;
 
 type Rect = { x0: number; x1: number; z0: number; z1: number };
 export type Region = Rect & { height: (x: number, z: number) => number; holes?: Rect[] };
@@ -57,6 +59,9 @@ export const REGIONS: Region[] = [
   // the hidden passage and the maze behind the nursery (walkable once revealed; walls come from mazeHook)
   { x0: MAZE.x1 - 0.2, x1: PARLOR.x0 + 0.15, z0: SECRET.z - SECRET.w / 2, z1: SECRET.z + SECRET.w / 2, height: () => H },
   { x0: MAZE.x0, x1: MAZE.x1, z0: MAZE.z0, z1: MAZE.z1, height: () => H },
+  // her bedroom and its doorway (walkable once the door opens)
+  { x0: BEDROOM.x0, x1: BEDROOM.x1, z0: BEDROOM.z0, z1: BEDROOM.z1, height: () => 0 },
+  { x0: BEDROOM.x1 - 0.2, x1: HALL.x0 + 0.3, z0: HALL_DOOR.z - HALL_DOOR.width / 2, z1: HALL_DOOR.z + HALL_DOOR.width / 2, height: () => 0 },
 ];
 
 /** Furniture & columns. level 0 = ground floor, 1 = upper floor. */
@@ -117,6 +122,13 @@ const box = (x: number, z: number, hw: number, hd: number, level: 0 | 1): Blocke
 });
 
 export const BLOCKERS: Blocker[] = [
+  // her bedroom: bed, nightstands, little table, vanity, dresser
+  box(-15.95, -6.6, 1.02, 0.74, 0),
+  box(-16.6, -8.1, 0.26, 0.26, 0),
+  box(-16.6, -5.15, 0.26, 0.26, 0),
+  box(-15.55, -11.75, 0.32, 0.27, 0),
+  box(-12.8, -12.3, 0.62, 0.3, 0),
+  box(-10.7, -5.4, 0.32, 0.62, 0),
   box(PLACE.sofa.x, PLACE.sofa.z, 0.6, 1.3, 0),
   box(PLACE.sofaTable.x, PLACE.sofaTable.z, 0.45, 0.45, 0),
   box(PLACE.organ.x, PLACE.organ.z, 0.55, 1.2, 0),
@@ -158,7 +170,7 @@ export const DOLL_SPOT = { x: 0, z: -28.3 } as const;
 export const NURSERY_START = { x: 0, z: -15.4 } as const;
 
 /** Run-time gates: the parlour doors (closed until the doll lets you pass) and the doll herself. */
-export const gates = { parlor: false, doll: false, maze: false };
+export const gates = { parlor: false, doll: false, maze: false, bedroom: false };
 
 /** Maze walls (set by maze.ts once today's maze is generated). */
 export const mazeHook: { solid: ((x: number, z: number) => boolean) | null } = { solid: null };
@@ -175,6 +187,7 @@ export const floorAt = (x: number, z: number, y: number): number | null => {
   if (best === null || Math.abs(best - y) > 0.7) return null;
   const level = best > 2.2 ? 1 : 0;
   for (const b of BLOCKERS) if (b.level === level && inRect(b, x, z)) return null;
+  if (level === 0 && x < HALL.x0 + 0.05 && !gates.bedroom) return null;
   if (level === 1) {
     // closed double doors at the end of the passage
     if (!gates.parlor && z < CORRIDOR.z0 + 0.3 && z > PARLOR.z1 - 0.45 && x > CORRIDOR.x0 && x < CORRIDOR.x1) return null;
@@ -203,10 +216,11 @@ export const standAt = (x: number, z: number, y: number): number | null => {
   return centre;
 };
 
-export type Zone = 'hall' | 'gallery' | 'corridor' | 'parlor' | 'maze';
+export type Zone = 'hall' | 'gallery' | 'corridor' | 'parlor' | 'maze' | 'bedroom';
 
 export const zoneAt = (z: number, y: number, x = 0): Zone => {
   if (y > 2.2 && x < PARLOR.x0 - 0.2 && z < CORRIDOR.z0) return 'maze';
+  if (y < 2.2 && x < HALL.x0 - 0.2) return 'bedroom';
   if (z <= PARLOR.z1 + 0.1) return 'parlor';
   if (z <= CORRIDOR.z1) return 'corridor';
   return y > 2.2 ? 'gallery' : 'hall';
@@ -218,10 +232,31 @@ export const ZONE_TITLE: Record<Zone, string> = {
   corridor: 'The Nursery Passage',
   parlor: 'The Nursery',
   maze: 'The Forgotten Maze',
+  bedroom: 'Her Bedroom',
 };
 
 // Warm practical lights. A fixed pool of real point lights is moved to the
 // anchors nearest the player each frame (constant light count = no shader recompiles).
+/** Candles that light themselves, one after another, from the nursery down to her door. */
+const stairY = (z: number) => (H * (z - STAIRS.zBottom)) / (STAIRS.zTop - STAIRS.zBottom);
+export const TRAIL: Array<[number, number, number]> = [
+  [0.95, H, -28.2],
+  [-0.95, H, -25.4],
+  [0.95, H, -22.4],
+  [-0.95, H, -19.4],
+  [0.95, H, -16.4],
+  [-0.4, H, -13.0],
+  [-2.6, H, -12.0],
+  [-1.25, stairY(-10.2), -10.2],
+  [-1.25, stairY(-8.4), -8.4],
+  [-1.25, stairY(-6.6), -6.6],
+  [-1.6, 0, -3.6],
+  [-5.2, 0, -6.2],
+  [-7.4, 0, -7.4],
+  [-9.1, 0, -8.0],
+  [-9.1, 0, -9.2],
+];
+
 export type LightAnchor = {
   pos: [number, number, number];
   color: string;
@@ -230,9 +265,19 @@ export type LightAnchor = {
   flicker: number; // 0 steady … 1 candle
   /** belongs to the nursery passage (dimmed while the doll's game runs) */
   passage?: boolean;
+  /** scaled by roomLight[room] (her bedroom, the candle trail downstairs) */
+  room?: 'bedroom' | 'trail';
 };
 
 export const LIGHT_ANCHORS: LightAnchor[] = [
+  // her bedroom: two fringed lamps by the bed and one by the window
+  { pos: [-16.55, 1.05, -8.1], color: '#ffb066', intensity: 9, distance: 7, flicker: 0.5, room: 'bedroom' },
+  { pos: [-16.55, 1.05, -5.15], color: '#ffb066', intensity: 7, distance: 6, flicker: 0.4, room: 'bedroom' },
+  { pos: [-14.3, 1.6, -12.15], color: '#ffb46c', intensity: 8, distance: 6.5, flicker: 0.6, room: 'bedroom' },
+  // the candle trail that leads you down to her
+  ...TRAIL.filter((_, i) => i % 3 === 1).map(
+    (p): LightAnchor => ({ pos: [p[0], p[1] + 0.45, p[2]], color: '#ffa24c', intensity: 5, distance: 5, flicker: 1, room: 'trail' })
+  ),
   // Grand Hall
   { pos: [PLACE.hallChandelier.x, PLACE.hallChandelier.y - 0.4, PLACE.hallChandelier.z], color: '#ffae5c', intensity: 45.6, distance: 15, flicker: 0.6 },
   { pos: [PLACE.sofaTable.x, 1.4, PLACE.sofaTable.z], color: '#ffa250', intensity: 14, distance: 8, flicker: 1 },

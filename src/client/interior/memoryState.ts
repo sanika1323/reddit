@@ -1,7 +1,7 @@
 // "Remember me" — the memory puzzle in the nursery: game data and shared state.
 // Memory.tsx runs the state machine; the HUD only reads `memory`.
 import type { ToyId } from '../audio/toys';
-import { dailyRng, dayKey } from './daily';
+import { dailyRng, dayKey, runId } from './daily';
 
 /** Name of the nursery chest's lid hinge in the scene graph. */
 export const NURSERY_CHEST_LID = 'nurseryChestLid';
@@ -93,11 +93,11 @@ export const memory = {
   done: false,
 };
 
-const KEY = `noge:memory:${dayKey()}`;
+const key = () => `noge:memory:${dayKey()}:${runId()}`;
 
 export const memoryDone = () => {
   try {
-    return window.localStorage.getItem(KEY) === '1';
+    return window.localStorage.getItem(key()) === '1';
   } catch {
     return false;
   }
@@ -105,7 +105,7 @@ export const memoryDone = () => {
 
 export const saveMemoryDone = () => {
   try {
-    window.localStorage.setItem(KEY, '1');
+    window.localStorage.setItem(key(), '1');
   } catch {
     /* storage unavailable */
   }
@@ -113,8 +113,13 @@ export const saveMemoryDone = () => {
 
 export const resetMemorySave = () => {
   try {
-    window.localStorage.removeItem(KEY);
+    window.localStorage.removeItem(key());
   } catch {
     /* storage unavailable */
   }
+};
+
+/** Pick this playthrough's toy sequence again (new game). */
+export const refreshToySequence = () => {
+  MEMORY_CONFIG.rounds = [todaysSequence()];
 };

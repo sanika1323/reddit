@@ -4,6 +4,9 @@ import { fx } from '../interior/fx';
 import { memory } from '../interior/memoryState';
 import { mazeState } from '../interior/maze';
 import { LetterLock } from './LetterLock';
+import { bedroom, bedroomHook } from '../interior/bedroomState';
+import { subtitles } from '../audio/voice';
+import { nextRun } from '../interior/daily';
 
 /**
  * Minimal overlay for the nursery game: the remaining time, one line of
@@ -20,6 +23,13 @@ export const NurseryHud = () => {
   const [showFound, setShowFound] = useState(false);
   const [lockOpen, setLockOpen] = useState(false);
   const [peek, setPeek] = useState('');
+  const [sub, setSub] = useState<{ id: number; text: string } | null>(null);
+  const [prompt, setPrompt] = useState('');
+  const [holding, setHolding] = useState('');
+  const [photo, setPhoto] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [log, setLog] = useState<string[] | null>(null);
+  const sepia = useRef<HTMLDivElement>(null);
   const [line, setLine] = useState<{ id: number; text: string } | null>(null);
 
   useEffect(() => {
@@ -29,6 +39,16 @@ export const NurseryHud = () => {
     let lastShowFound = false;
     let lastLock = false;
     let lastPeek = '';
+    let lastSub = 0;
+    let subOn = false;
+    let lastPrompt = '';
+    let lastHolding = '';
+    let lastPhoto = false;
+    let lastEnding = false;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'l' || e.key === 'L') setLog((v) => (v ? null : [...subtitles.log].reverse().slice(0, 14)));
+    };
+    window.addEventListener('keydown', onKey);
     let lastSecs: number | null = null;
     let lastMsg = fx.msgId;
     let hideAt = 0;
@@ -72,6 +92,35 @@ export const NurseryHud = () => {
         lastLock = mazeState.lockOpen;
         setLockOpen(lastLock);
       }
+      // subtitles for her voice
+      const nowMs = performance.now();
+      if (subtitles.id !== lastSub) {
+        lastSub = subtitles.id;
+        subOn = true;
+        setSub({ id: subtitles.id, text: subtitles.text });
+      } else if (subOn && nowMs > subtitles.until) {
+        subOn = false;
+        setSub(null);
+      }
+      if (bedroom.prompt !== lastPrompt) {
+        lastPrompt = bedroom.prompt;
+        setPrompt(lastPrompt);
+      }
+      if (bedroom.holding !== lastHolding) {
+        lastHolding = bedroom.holding;
+        setHolding(lastHolding);
+      }
+      const ph = nowMs < bedroom.photoUntil;
+      if (ph !== lastPhoto) {
+        lastPhoto = ph;
+        setPhoto(ph);
+      }
+      if (bedroom.ending !== lastEnding) {
+        lastEnding = bedroom.ending;
+        setEnding(lastEnding);
+      }
+      if (sepia.current) sepia.current.style.opacity = String(fx.memory * 0.75);
+      fx.memory = Math.max(0, fx.memory - dt * 0.35);
       if (mazeState.peek !== lastPeek) {
         lastPeek = mazeState.peek;
         setPeek(lastPeek);
@@ -96,7 +145,10 @@ export const NurseryHud = () => {
       }
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', onKey);
+    };
   }, []);
 
   return (
@@ -119,6 +171,55 @@ export const NurseryHud = () => {
         </p>
       )}
       {lockOpen && <LetterLock found={found.split('')} />}
+      <div ref={sepia} className="noge-sepia" aria-hidden />
+      {photo && (
+        <div className="noge-photo" aria-label="An old photograph of the girl">
+          <img src="/photo-girl.webp" alt="" />
+        </div>
+      )}
+      {sub && (
+        <p key={sub.id} className="noge-subtitle">
+          {sub.text}
+        </p>
+      )}
+      {prompt && <p className="noge-prompt">{prompt}</p>}
+      {holding && (
+        <div className="noge-actions">
+          <button type="button" onClick={() => bedroomHook.act?.('use')}>
+            {holding === 'sit' ? 'Sit' : holding === 'stand' ? 'Stand up' : holding === 'hover' ? 'Use' : 'Put down'}
+          </button>
+          {holding !== 'sit' && holding !== 'stand' && (
+            <button type="button" onClick={() => bedroomHook.act?.('rotate')}>
+              Turn
+            </button>
+          )}
+        </div>
+      )}
+      {log && (
+        <div className="noge-log" aria-label="What she said">
+          <p className="noge-log-title">What she said (L to close)</p>
+          {log.length ? log.map((l, i) => <p key={i}>{l}</p>) : <p>Nothing yet.</p>}
+        </div>
+      )}
+      {ending && (
+        <div className="noge-ending" role="dialog" aria-label="The end">
+          <h1>No One Gets Out</h1>
+          <p className="noge-ending-tag">“Unless someone answers.”</p>
+          <p className="noge-ending-text">
+            She called for years, and nobody came. Tonight, someone did. The house is quiet now; the telephone will not ring again.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              nextRun();
+              window.location.hash = '';
+              window.location.reload();
+            }}
+          >
+            Play again
+          </button>
+        </div>
+      )}
       {attempts !== null && (
         <p className="noge-attempts" aria-label={`${attempts} attempts left`}>
           {[0, 1, 2].map((i) => (

@@ -1,7 +1,7 @@
 // "The Forgotten Maze": today's maze, its five letter doors and the puzzle
 // state. Everything is generated from the shared daily seed (daily.ts).
 import { MAZE, mazeHook } from './layout';
-import { dailyRng, dailyWord, dayKey } from './daily';
+import { dailyRng, dailyWord, dayKey, runId } from './daily';
 
 export type Clue = 'open' | 'keyhole' | 'whisper' | 'scratch';
 export type Side = 'N' | 'S' | 'E' | 'W';
@@ -204,7 +204,12 @@ const generate = () => {
   return { V, Hz, doors, lamps, word };
 };
 
-export const maze = generate();
+export type MazeData = ReturnType<typeof generate>;
+/** This playthrough's maze (regenerated for every new game). */
+export const maze: MazeData = generate();
+export const regenerateMaze = () => {
+  Object.assign(maze, generate());
+};
 
 /** Is (x, z) inside a maze wall? (Collision; the player's own radius is sampled by standAt.) */
 const solid = (x: number, z: number) => {
@@ -248,7 +253,7 @@ export const clearLine = (c0: number, r0: number, c1: number, r1: number) => {
 
 // --- puzzle state -----------------------------------------------------------
 
-const KEY = () => `noge:word:${dayKey()}`;
+const KEY = () => `noge:word:${dayKey()}:${runId()}`;
 
 export const mazeState = {
   /** the girl has spoken and the secret panel is open */

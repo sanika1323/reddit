@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNod
 import { resetNurserySave } from '../interior/nurseryState';
 import { resetMemorySave } from '../interior/memoryState';
 import { resetWordSave } from '../interior/maze';
+import { nextRun } from '../interior/daily';
 import { EstateScene } from '../landing/Scene';
 import { onHaunt } from '../landing/haunt';
 import { setVolume, startAmbience, thunder, uiTick, whisper } from '../audio/ambience';
@@ -106,6 +107,7 @@ export const Landing = () => {
     wake();
     if (id === 'new' || id === 'continue') {
       if (id === 'new') {
+        nextRun();
         resetNurserySave();
         resetMemorySave();
         resetWordSave();

@@ -974,3 +974,164 @@ body,
 .noge-lock-actions button.is-main {
   background: rgba(90, 60, 24, 0.85);
 }
+
+/* --- dialogue, interaction, the ending -------------------------------------- */
+.noge-subtitle {
+  position: absolute;
+  left: 50%;
+  bottom: 15vh;
+  transform: translateX(-50%);
+  max-width: min(760px, 86vw);
+  margin: 0;
+  padding: 6px 14px;
+  z-index: 8;
+  text-align: center;
+  font-family: var(--serif-body, 'Cormorant Garamond', serif);
+  font-style: italic;
+  font-size: clamp(17px, 2.1vw, 24px);
+  color: #efe6d6;
+  background: rgba(0, 0, 0, 0.42);
+  text-shadow: 0 1px 6px #000;
+  pointer-events: none;
+  animation: noge-sub-in 0.4s ease-out;
+}
+@keyframes noge-sub-in {
+  from { opacity: 0; transform: translate(-50%, 6px); }
+}
+.noge-prompt {
+  position: absolute;
+  left: 50%;
+  top: 58%;
+  transform: translateX(-50%);
+  margin: 0;
+  z-index: 7;
+  font-family: var(--serif-display);
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  color: rgba(240, 230, 210, 0.9);
+  text-shadow: 0 1px 6px #000;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.noge-actions {
+  position: absolute;
+  right: 4vw;
+  bottom: 22vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 8;
+}
+.noge-actions button {
+  font-family: var(--serif-display);
+  letter-spacing: 0.12em;
+  min-width: 112px;
+  padding: 12px 16px;
+  background: rgba(20, 14, 10, 0.75);
+  color: #e8dcc6;
+  border: 1px solid rgba(200, 170, 110, 0.4);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.noge-sepia {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 5;
+  background: radial-gradient(ellipse at center, rgba(255, 210, 150, 0.12) 20%, rgba(90, 55, 20, 0.55) 100%);
+  mix-blend-mode: overlay;
+}
+.noge-photo {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  transform: translate(-50%, -50%) rotate(-2deg);
+  z-index: 7;
+  padding: 14px 14px 30px;
+  background: #e9dfc9;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+  animation: noge-photo-in 0.8s ease-out;
+  pointer-events: none;
+}
+.noge-photo img {
+  display: block;
+  width: min(30vh, 40vw);
+  filter: sepia(0.45) contrast(0.95) brightness(0.92);
+}
+@keyframes noge-photo-in {
+  from { opacity: 0; transform: translate(-50%, -46%) rotate(-6deg); }
+}
+.noge-log {
+  position: absolute;
+  left: 3vw;
+  top: 14vh;
+  width: min(420px, 80vw);
+  max-height: 60vh;
+  overflow: auto;
+  z-index: 9;
+  padding: 14px 18px;
+  background: rgba(10, 8, 6, 0.86);
+  border: 1px solid rgba(160, 130, 80, 0.35);
+  color: #ddd2bf;
+  font-family: var(--serif-body, serif);
+  font-style: italic;
+}
+.noge-log-title {
+  font-family: var(--serif-display);
+  font-style: normal;
+  letter-spacing: 0.15em;
+  font-size: 12px;
+  color: #b89a64;
+}
+.noge-ending {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 14px;
+  padding: 6vh 8vw;
+  background: #000;
+  color: #e9e1d2;
+  pointer-events: auto;
+  animation: noge-end-in 3s ease-out;
+}
+@keyframes noge-end-in {
+  from { opacity: 0; }
+}
+.noge-ending h1 {
+  margin: 0;
+  font-family: var(--serif-display);
+  font-weight: 400;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  font-size: clamp(26px, 5vw, 60px);
+}
+.noge-ending-tag {
+  margin: 0;
+  font-family: var(--serif-body, serif);
+  font-style: italic;
+  font-size: clamp(18px, 2.4vw, 28px);
+  color: #cdbfa4;
+  animation: noge-end-in 6s ease-out;
+}
+.noge-ending-text {
+  max-width: 560px;
+  margin: 10px auto 18px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #9d9483;
+  animation: noge-end-in 9s ease-out;
+}
+.noge-ending button {
+  justify-self: center;
+  font-family: var(--serif-display);
+  letter-spacing: 0.2em;
+  padding: 12px 26px;
+  background: transparent;
+  color: #e9e1d2;
+  border: 1px solid rgba(233, 225, 210, 0.4);
+  cursor: pointer;
+}

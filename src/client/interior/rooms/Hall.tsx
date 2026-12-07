@@ -6,6 +6,7 @@ import { bx, cyl, sph, turned } from '../props/builders';
 import { moulding, wainscot, wallX, wallZ } from './shell';
 import { CORRIDOR, GALLERY, H, HALL, HALL_DOOR, PLACE, STAIRS } from '../layout';
 import { oilPainting } from '../textures';
+import { SwingDoors } from '../props/SwingDoors';
 import {
   Candle,
   CrystalChandelier,
@@ -23,7 +24,6 @@ import {
   Column,
   Frame,
   Organ,
-  PanelDoor,
   RedArmchair,
   SideTable,
   Stool,
@@ -48,16 +48,25 @@ const HallShell = () => (
     build={(b) => {
       const { x0, x1, z0, z1, ceil } = HALL;
       // walls (solid; windows and doors are mounted in front of them)
-      wallX(b, 'tealWall', x0, z0, z1, 0, ceil, 1);
+      // left wall, with the doorway to her bedroom
+      const dz0 = HALL_DOOR.z - HALL_DOOR.width / 2;
+      const dz1 = HALL_DOOR.z + HALL_DOOR.width / 2;
+      wallX(b, 'tealWall', x0, z0, dz0, 0, ceil, 1);
+      wallX(b, 'tealWall', x0, dz1, z1, 0, ceil, 1);
+      wallX(b, 'tealWall', x0, dz0, dz1, HALL_DOOR.height, ceil, 1);
       wallX(b, 'tealWall', x1, z0, z1, 0, ceil, -1);
-      wallZ(b, 'tealWall', z1, x0, x1, 0, ceil, -1);
+      // front wall, with the doorway out of the house
+      wallZ(b, 'tealWall', z1, x0, -1.0, 0, ceil, -1);
+      wallZ(b, 'tealWall', z1, 1.0, x1, 0, ceil, -1);
+      wallZ(b, 'tealWall', z1, -1.0, 1.0, 3.2, ceil, -1);
       // back wall with the passage opening at gallery level
       wallZ(b, 'tealWall', z0, x0, x1, 0, H, 1);
       wallZ(b, 'tealWall', z0, x0, CORRIDOR.x0, H, ceil, 1);
       wallZ(b, 'tealWall', z0, CORRIDOR.x1, x1, H, ceil, 1);
       wallZ(b, 'tealWall', z0, CORRIDOR.x0, CORRIDOR.x1, H + 3.0, ceil, 1);
       // ground-floor wainscot all round
-      wainscot(b, 'blackWood', { axis: 'x', at: x0, from: z0, to: z1, side: 1 }, 0, 1.3);
+      wainscot(b, 'blackWood', { axis: 'x', at: x0, from: z0, to: HALL_DOOR.z - HALL_DOOR.width / 2 - 0.1, side: 1 }, 0, 1.3);
+      wainscot(b, 'blackWood', { axis: 'x', at: x0, from: HALL_DOOR.z + HALL_DOOR.width / 2 + 0.1, to: z1, side: 1 }, 0, 1.3);
       wainscot(b, 'blackWood', { axis: 'x', at: x1, from: z0, to: z1, side: -1 }, 0, 1.3);
       wainscot(b, 'blackWood', { axis: 'z', at: z0, from: x0, to: x1, side: 1 }, 0, 1.3);
       wainscot(b, 'blackWood', { axis: 'z', at: z1, from: x0, to: -1.4, side: -1 }, 0, 1.3);
@@ -224,10 +233,19 @@ export const Hall = () => {
       <Frame position={[HALL.x0 + 0.05, 6.8, -6.0]} rotationY={Math.PI / 2} width={1.8} height={2.3} map={art[0]!} gilt />
 
       {/* front doors, sealed behind you, with a fanlight above */}
-      <PanelDoor position={[0, 0, HALL.z1 - 0.1]} rotationY={Math.PI} width={2.0} height={3.2} double />
+ {/* outside the front door: the night, the mist, the drive */}
+      <mesh position={[0, 2.4, HALL.z1 + 3.2]} rotation={[0, Math.PI, 0]}>
+        <planeGeometry args={[7, 6]} />
+        <meshBasicMaterial color="#0d1626" fog={false} />
+      </mesh>
+      <mesh position={[0, 0.01, HALL.z1 + 1.6]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[4, 3.2]} />
+        <meshStandardMaterial color="#1a1c1e" roughness={1} />
+      </mesh>
+      <SwingDoors which="front" position={[0, 0, HALL.z1 - 0.05]} rotationY={Math.PI} width={2.0} height={3.2} />
       <MoonWindow position={[0, 3.62, HALL.z1 - 0.05]} rotationY={Math.PI} width={2.0} height={0.75} />
       {/* the only other door on this floor: far left wall, well away from the stairs */}
-      <PanelDoor position={[HALL.x0 + 0.1, 0, HALL_DOOR.z]} rotationY={Math.PI / 2} width={HALL_DOOR.width} height={HALL_DOOR.height} double />
+      <SwingDoors which="bedroom" position={[HALL.x0 + 0.05, 0, HALL_DOOR.z]} rotationY={Math.PI / 2} width={HALL_DOOR.width} height={HALL_DOOR.height} />
 
       {/* tall window on the right, moonlight pouring across the floor */}
       <MoonWindow position={[HALL.x1 - 0.03, 5.3, -5.1]} rotationY={-Math.PI / 2} width={3.0} height={3.9} />

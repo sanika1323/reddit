@@ -1,61 +1,55 @@
-// The girl's voice: pre-rendered, processed lines (public/voice/*.mp3) played
-// through Web Audio with a little room, so she sounds close and wrong.
+// Dialogue system: every line the girl speaks goes through here. Lines are
+// listed (with subtitles) in lines.ts and stored per scene in
+// public/audio/voice/<scene>/<id>.mp3. One line at a time — a new line cuts the
+// previous one unless it is queued with sayLines(). Lines can be placed in the
+// world (she speaks from another room) and every line gets a subtitle, even if
+// its audio file is missing.
 import { getAudio, noiseBuffer } from './ambience';
+import { LINES } from './lines';
 
-/** Spoken length of each line in seconds (without the reverb tail). */
-export const VOICE = {
-  p_here: 1.68,
-  p_closer: 2.59,
-  p_find: 2.26,
-  p_look: 2.5,
-  g_1: 2.74,
-  g_2: 1.49,
-  g_3: 1.71,
-  r_see: 1.63,
-  r_move: 1.23,
-  c_caught: 1.85,
-  w_found: 1.42,
-  m_play: 2.31,
-  m_remember: 1.51,
-  m_watch: 1.47,
-  m_turn: 1.18,
-  m_wrong: 2.02,
-  m_used: 1.8,
-  m_look: 1.39,
-  m_forget: 1.75,
-  m_forgot: 1.8,
-  m_thanks: 1.8,
-  z_find: 5.55,
-  z_wrong1: 2.21,
-  z_wrong2: 2.02,
-  z_wrong3: 2.28,
-  z_yes: 1.9,
-  z_lost: 1.68,
-  z_cold: 2.02,
-  z_behind: 1.99,
-  z_see: 1.44,
-  z_remember: 1.54,
-  ...Object.fromEntries('abcdefghijklmnopqrstuvwxyz'.split('').map((c) => [`l_${c}`, 0.9])),
-} as Record<string, number>;
 export type VoiceId = string;
 
+/** Spoken length of each line in seconds. */
+export const VOICE: Record<string, number> = Object.fromEntries(Object.entries(LINES).map(([k, v]) => [k, v.dur]));
+
+/** Where the player's ears are (kept up to date by the Player). */
+export const listener = { x: 0, y: 1.6, z: 0, yaw: 0 };
+
+/** The subtitle on screen and a log of everything she has said. */
+export const subtitles = { text: '', id: 0, until: 0, log: [] as string[] };
+
+const url = (id: VoiceId) => `/audio/voice/${LINES[id]?.scene ?? 'misc'}/${id}.mp3`;
 const buffers = new Map<VoiceId, AudioBuffer>();
 const loading = new Map<VoiceId, Promise<void>>();
 const live = new Set<AudioBufferSourceNode>();
+const timers = new Set<number>();
+let speaking: AudioBufferSourceNode | null = null;
+let seq = 0;
+
+const later = (ms: number, fn: () => void) => {
+  const h = window.setTimeout(() => {
+    timers.delete(h);
+    fn();
+  }, ms);
+  timers.add(h);
+};
 
 const load = (id: VoiceId) => {
   const a = getAudio();
   if (!a || buffers.has(id)) return Promise.resolve();
   const busy = loading.get(id);
   if (busy) return busy;
-  const p = fetch(`/voice/${id}.mp3`)
-    .then((r) => r.arrayBuffer())
+  const p = fetch(url(id))
+    .then((r) => {
+      if (!r.ok) throw new Error(`missing ${id}`);
+      return r.arrayBuffer();
+    })
     .then((b) => a.ctx.decodeAudioData(b))
     .then((buf) => {
       buffers.set(id, buf);
     })
     .catch(() => {
-      /* missing line: stay silent */
+      /* missing line: the subtitle still shows, the game goes on */
     });
   loading.set(id, p);
   return p;
@@ -66,40 +60,122 @@ export const preloadVoices = (ids: VoiceId[]) => {
   ids.forEach((id) => void load(id));
 };
 
-/**
- * Play one of her lines. `close` puts her right at your ear (drier, louder);
- * `pan` places her in the room (-1 left … 1 right).
- */
-export const playVoice = (id: VoiceId, opts: { gain?: number; pan?: number; close?: boolean; delay?: number } = {}) => {
-  const a = getAudio();
-  if (!a) return;
-  const go = () => {
-    const buf = buffers.get(id);
-    if (!buf) return;
-    const { ctx, bus } = a;
-    const t = ctx.currentTime + (opts.delay ?? 0) + 0.01;
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    // a hair slower and lower now and then: she never says it the same way twice
-    src.playbackRate.value = 0.97 + Math.random() * 0.06;
-    const g = ctx.createGain();
-    g.gain.value = (opts.gain ?? 1) * (opts.close ? 1.35 : 0.95);
-    const pan = ctx.createStereoPanner();
-    pan.pan.value = opts.pan ?? 0;
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = opts.close ? 9000 : 5200;
-    src.connect(lp).connect(g).connect(pan).connect(bus);
-    src.start(t);
-    live.add(src);
-    src.onended = () => live.delete(src);
-  };
-  if (buffers.has(id)) go();
-  else void load(id).then(go);
+const showSubtitle = (id: VoiceId) => {
+  const line = LINES[id];
+  if (!line || id.startsWith('l_')) return;
+  subtitles.text = line.text;
+  subtitles.id++;
+  subtitles.until = performance.now() + (line.dur + 0.9) * 1000;
+  subtitles.log.push(line.text);
+  if (subtitles.log.length > 40) subtitles.log.shift();
 };
 
-/** Cut her off mid-word (the scare, a wrong answer). */
+export type VoiceOpts = {
+  gain?: number;
+  pan?: number;
+  /** right at your ear: drier and louder */
+  close?: boolean;
+  delay?: number;
+  /** speak from a point in the world (stereo position and distance) */
+  from?: [number, number, number];
+  /** through walls or floors: muffled */
+  muffled?: boolean;
+  /** over a telephone line */
+  phone?: boolean;
+  /** let it play over the current line instead of cutting it */
+  overlap?: boolean;
+};
+
+/** Play one of her lines (with its subtitle). */
+export const playVoice = (id: VoiceId, opts: VoiceOpts = {}) => {
+  const a = getAudio();
+  const go = () => {
+    if (!opts.overlap && speaking) {
+      try {
+        speaking.stop();
+      } catch {
+        /* already stopped */
+      }
+      speaking = null;
+    }
+    showSubtitle(id);
+    const buf = buffers.get(id);
+    if (!a || !buf) return;
+    const { ctx, bus } = a;
+    const t = ctx.currentTime + 0.01;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = 0.985 + Math.random() * 0.03;
+    let pan = opts.pan ?? 0;
+    let gain = (opts.gain ?? 1) * (opts.close ? 1.3 : 0.95);
+    if (opts.from) {
+      const dx = opts.from[0] - listener.x;
+      const dz = opts.from[2] - listener.z;
+      const d = Math.hypot(dx, dz, opts.from[1] - listener.y);
+      // angle of the source relative to where you face (yaw 0 looks down -z)
+      const rel = Math.atan2(dx, -dz) + listener.yaw;
+      pan = Math.max(-0.9, Math.min(0.9, Math.sin(rel)));
+      gain *= 1 / (1 + d * 0.09);
+    }
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    const p = ctx.createStereoPanner();
+    p.pan.value = pan;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = opts.muffled ? 900 : opts.close ? 9000 : 6000;
+    let head: AudioNode = lp;
+    if (opts.phone) {
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 420;
+      lp.frequency.value = 3200;
+      hp.connect(lp);
+      head = hp;
+    }
+    src.connect(head);
+    lp.connect(g).connect(p).connect(bus);
+    src.start(t);
+    live.add(src);
+    if (!opts.overlap) speaking = src;
+    src.onended = () => {
+      live.delete(src);
+      if (speaking === src) speaking = null;
+    };
+  };
+  const start = () => (opts.delay ? later(opts.delay * 1000, go) : go());
+  if (!a || buffers.has(id)) start();
+  else void load(id).then(start);
+};
+
+/**
+ * Say several lines one after another with natural pauses. `gap` is the silence
+ * after each line (seconds; a number or one value per line). Starting a new
+ * sequence, or stopVoices(), cancels the previous one. Calls `done` at the end.
+ */
+export const sayLines = (ids: VoiceId[], opts: VoiceOpts & { gap?: number | number[]; done?: () => void } = {}) => {
+  const my = ++seq;
+  ids.forEach((id) => void load(id));
+  let at = opts.delay ?? 0;
+  ids.forEach((id, i) => {
+    later(at * 1000, () => {
+      if (my !== seq) return;
+      playVoice(id, { ...opts, delay: 0 });
+    });
+    const gap = Array.isArray(opts.gap) ? (opts.gap[i] ?? 0.9) : (opts.gap ?? 0.9);
+    at += (LINES[id]?.dur ?? 1.5) + gap;
+  });
+  later(at * 1000, () => {
+    if (my === seq) opts.done?.();
+  });
+  return at;
+};
+
+/** Cut her off (the scare, a wrong answer) and cancel any queued lines. */
 export const stopVoices = () => {
+  seq++;
+  timers.forEach((h) => window.clearTimeout(h));
+  timers.clear();
   live.forEach((s) => {
     try {
       s.stop();
@@ -108,6 +184,65 @@ export const stopVoices = () => {
     }
   });
   live.clear();
+  speaking = null;
+};
+
+/** A telephone ringing somewhere in the house, placed in the world. Returns stop(). */
+export const startRinger = (pos: [number, number, number], every = 5) => {
+  let stopped = false;
+  const ring = () => {
+    if (stopped) return;
+    const a = getAudio();
+    if (a) {
+      const { ctx, bus } = a;
+      const dx = pos[0] - listener.x;
+      const dz = pos[2] - listener.z;
+      const d = Math.hypot(dx, dz, pos[1] - listener.y);
+      const pan = Math.max(-0.9, Math.min(0.9, Math.sin(Math.atan2(dx, -dz) + listener.yaw)));
+      const level = 0.16 / (1 + d * 0.22);
+      const p = ctx.createStereoPanner();
+      p.pan.value = pan;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = d > 6 ? 1400 : 3500;
+      lp.connect(p).connect(bus);
+      [0, 0.45].forEach((off) => {
+        const t = ctx.currentTime + 0.02 + off;
+        [440, 480].forEach((f) => {
+          const o = ctx.createOscillator();
+          o.type = 'triangle';
+          o.frequency.value = f;
+          const am = ctx.createOscillator();
+          am.frequency.value = 20;
+          const amg = ctx.createGain();
+          amg.gain.value = 0.5;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0, t);
+          g.gain.linearRampToValueAtTime(level, t + 0.02);
+          g.gain.setValueAtTime(level, t + 0.36);
+          g.gain.linearRampToValueAtTime(0, t + 0.4);
+          am.connect(amg).connect(g.gain);
+          o.connect(g).connect(lp);
+          o.start(t);
+          am.start(t);
+          o.stop(t + 0.42);
+          am.stop(t + 0.42);
+        });
+      });
+      // the line crackles: it is broken
+      const n = ctx.createBufferSource();
+      n.buffer = noiseBuffer(ctx, 0.9);
+      const ng = ctx.createGain();
+      ng.gain.value = level * 0.25;
+      n.connect(ng).connect(lp);
+      n.start(ctx.currentTime + 0.02);
+    }
+    window.setTimeout(ring, every * 1000 + Math.random() * 1200);
+  };
+  ring();
+  return () => {
+    stopped = true;
+  };
 };
 
 /** A slow breath right beside you. */

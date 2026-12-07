@@ -13,6 +13,8 @@ export const fx = {
   distort: 0,
   /** red wash for the scare 0..1 */
   blood: 0,
+  /** warm sepia wash of a memory 0..1 (decays in the HUD) */
+  memory: 0,
   msg: '',
   msgId: 0,
 };
