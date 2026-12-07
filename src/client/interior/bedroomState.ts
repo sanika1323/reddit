@@ -9,16 +9,18 @@ export type BedroomPhase =
   | 'calling'
   /** the door has opened */
   | 'open'
-  /** inside: inspecting her things and putting the room back the way it was */
+  /** you step in: the telephone rings, crackles and dies; she shows herself */
+  | 'arrive'
+  /** find the telephone (and the clues) */
   | 'explore'
-  /** the memory plays */
-  | 'memory'
-  /** she sits in her chair and talks */
-  | 'confess'
-  /** the second chair: "Will you wait with me?" */
-  | 'invite'
-  /** you sit beside her */
-  | 'seated'
+  /** the telephone is open: the wiring panel is on screen */
+  | 'wiring'
+  /** the third wrong wiring: the line goes dead, the lights go out */
+  | 'dead'
+  /** the line is restored: dial tone, then it rings */
+  | 'connected'
+  /** you answered: her voice, then she is there */
+  | 'answer'
   /** her soul is released */
   | 'release'
   /** she is gone; the front door stands open */
@@ -49,6 +51,15 @@ export const bedroom = {
   ending: false,
   /** the photograph is held up to the screen until this time (performance.now ms) */
   photoUntil: 0,
+  /** the repairman's note is held up to the screen */
+  reading: false,
+  /** the line went dead: the failure screen is up */
+  failed: false,
+  /** a large line of text across the screen ('' = none) */
+  banner: '',
+  /** the on-screen checklist: what to do in her room right now */
+  goalTitle: '',
+  goals: [] as Array<{ text: string; done: boolean }>,
 };
 
 const key = () => `noge:bedroom:${dayKey()}:${runId()}`;

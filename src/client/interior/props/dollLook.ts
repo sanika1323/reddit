@@ -28,7 +28,7 @@ export const setDollLook = (root: THREE.Object3D, look: 'normal' | 'ghost' | 'si
       mat.emissiveIntensity = 0.35;
     } else if (look === 'peaceful') {
       mat.emissive.set('#ffd9a8');
-      mat.emissiveIntensity = 0.45;
+      mat.emissiveIntensity = 0.16;
     } else {
       mat.emissiveIntensity = 0;
     }

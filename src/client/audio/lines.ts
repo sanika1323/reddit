@@ -108,4 +108,12 @@ export const LINES: Record<string, Line> = {
   e_answered: { scene: 'ending', style: 'peaceful', text: "You answered my call.", dur: 2.12 },
   e_nomore: { scene: 'ending', style: 'peaceful', text: "I don't have to wait anymore.", dur: 2.6 },
   e_thanks: { scene: 'ending', style: 'peaceful', text: "Thank you.", dur: 1.35 },
+  // the last connection (the telephone)
+  c_tried: { scene: 'bedroom', style: 'sad', text: "I tried calling... but nobody could hear me.", dur: 3.44 },
+  c_h_note: { scene: 'bedroom', style: 'sad', text: "Someone wrote down how the wires go... it's somewhere in my room.", dur: 4.56 },
+  c_h_look: { scene: 'bedroom', style: 'whisper', text: "Look at the little drawing inside...", dur: 2.84 },
+  c_either: { scene: 'bedroom', style: 'whisper', text: "You couldn't hear me either...", dur: 2.04 },
+  c_hello: { scene: 'ending', style: 'gentle', text: "Hello? Can you hear me?", dur: 1.92 },
+  c_broken: { scene: 'ending', style: 'tearful', text: "I thought the phone was broken. I kept trying...", dur: 4.23 },
+  c_finally: { scene: 'ending', style: 'peaceful', text: "Someone finally answered.", dur: 2.31 },
 };

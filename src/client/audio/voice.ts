@@ -188,7 +188,7 @@ export const stopVoices = () => {
 };
 
 /** A telephone ringing somewhere in the house, placed in the world. Returns stop(). */
-export const startRinger = (pos: [number, number, number], every = 5) => {
+export const startRinger = (pos: [number, number, number], every = 5, clean = false) => {
   let stopped = false;
   const ring = () => {
     if (stopped) return;
@@ -230,14 +230,16 @@ export const startRinger = (pos: [number, number, number], every = 5) => {
         });
       });
       // the line crackles: it is broken
-      const n = ctx.createBufferSource();
-      n.buffer = noiseBuffer(ctx, 0.9);
-      const ng = ctx.createGain();
-      ng.gain.value = level * 0.25;
-      n.connect(ng).connect(lp);
-      n.start(ctx.currentTime + 0.02);
+      if (!clean) {
+        const n = ctx.createBufferSource();
+        n.buffer = noiseBuffer(ctx, 0.9);
+        const ng = ctx.createGain();
+        ng.gain.value = level * 0.25;
+        n.connect(ng).connect(lp);
+        n.start(ctx.currentTime + 0.02);
+      }
     }
-    window.setTimeout(ring, every * 1000 + Math.random() * 1200);
+    window.setTimeout(ring, every * 1000 + (clean ? 0 : Math.random() * 1200));
   };
   ring();
   return () => {

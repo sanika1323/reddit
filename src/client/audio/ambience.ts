@@ -560,3 +560,218 @@ export const releaseSting = () => {
   src.connect(hp).connect(g).connect(bus);
   src.start(t);
 };
+
+// ───────────────────────── the last connection (telephone) ─────────────────────────
+
+/** A small metallic click: a wire end seated on a terminal screw. */
+export const wireClick = (level = 0.18) => {
+  if (!A) return;
+  const { ctx, bus } = A;
+  const t = ctx.currentTime + 0.005;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer(ctx, 0.05);
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 3800;
+  bp.Q.value = 4;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(level, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  src.connect(bp).connect(g).connect(bus);
+  src.start(t);
+  const o = ctx.createOscillator();
+  o.frequency.value = 2400;
+  const og = ctx.createGain();
+  og.gain.setValueAtTime(level * 0.3, t);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+  o.connect(og).connect(bus);
+  o.start(t);
+  o.stop(t + 0.05);
+};
+
+/** A tiny electric crackle (a spark at the contact). */
+export const sparkCrackle = (level = 0.12) => {
+  if (!A) return;
+  const { ctx, bus } = A;
+  const t = ctx.currentTime + 0.005;
+  for (let i = 0; i < 3; i++) {
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer(ctx, 0.03);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 2500;
+    const g = ctx.createGain();
+    const s = t + i * (0.02 + Math.random() * 0.04);
+    g.gain.setValueAtTime(level * (0.5 + Math.random() * 0.5), s);
+    g.gain.exponentialRampToValueAtTime(0.0001, s + 0.03);
+    src.connect(hp).connect(g).connect(bus);
+    src.start(s);
+  }
+};
+
+/** The satisfying mechanical clunk of a line being made. */
+export const connectClunk = () => {
+  if (!A) return;
+  const { ctx, bus } = A;
+  const t = ctx.currentTime + 0.01;
+  const o = ctx.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(140, t);
+  o.frequency.exponentialRampToValueAtTime(70, t + 0.18);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.4, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+  o.connect(g).connect(bus);
+  o.start(t);
+  o.stop(t + 0.32);
+  wireClick(0.25);
+  // a little bell shiver inside the telephone
+  [1318.5, 1760].forEach((f, i) => {
+    const b = ctx.createOscillator();
+    b.frequency.value = f;
+    const bg = ctx.createGain();
+    bg.gain.setValueAtTime(0.0001, t + 0.12 + i * 0.03);
+    bg.gain.exponentialRampToValueAtTime(0.05, t + 0.14 + i * 0.03);
+    bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+    b.connect(bg).connect(bus);
+    b.start(t + 0.1);
+    b.stop(t + 0.95);
+  });
+};
+
+/** An electrical failure: a mains buzz that sputters out. `loud` for the last one. */
+export const failBuzz = (seconds = 0.7, level = 0.16) => {
+  if (!A) return;
+  const { ctx, bus } = A;
+  const t = ctx.currentTime + 0.01;
+  const o = ctx.createOscillator();
+  o.type = 'sawtooth';
+  o.frequency.value = 100;
+  const o2 = ctx.createOscillator();
+  o2.type = 'square';
+  o2.frequency.value = 50;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 1800;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(level, t + 0.02);
+  // it stutters
+  for (let k = 0.1; k < seconds; k += 0.07 + Math.random() * 0.08)
+    g.gain.setValueAtTime(Math.random() < 0.3 ? level * 0.15 : level, t + k);
+  g.gain.linearRampToValueAtTime(0, t + seconds);
+  o.connect(lp);
+  o2.connect(lp);
+  lp.connect(g).connect(bus);
+  o.start(t);
+  o2.start(t);
+  o.stop(t + seconds + 0.05);
+  o2.stop(t + seconds + 0.05);
+  staticBurst(seconds * 0.8, level * 0.8);
+};
+
+/** A clean dial tone (350 + 440 Hz). Returns stop(). */
+export const dialTone = (level = 0.07) => {
+  if (!A) return () => undefined;
+  const { ctx, bus } = A;
+  const t = ctx.currentTime + 0.01;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(level, t + 0.4);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 3000;
+  lp.connect(g).connect(bus);
+  const os = [350, 440].map((f) => {
+    const o = ctx.createOscillator();
+    o.frequency.value = f;
+    o.connect(lp);
+    o.start(t);
+    return o;
+  });
+  return () => {
+    const n = ctx.currentTime;
+    g.gain.cancelScheduledValues(n);
+    g.gain.setTargetAtTime(0, n, 0.08);
+    os.forEach((o) => o.stop(n + 0.5));
+  };
+};
+
+/** Line static that can be faded: returns { set(level), stop() }. */
+export const lineStatic = (level = 0.05) => {
+  if (!A) return { set: (_v: number) => undefined, stop: () => undefined };
+  const { ctx, bus } = A;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer(ctx, 2);
+  src.loop = true;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 1800;
+  bp.Q.value = 0.6;
+  const g = ctx.createGain();
+  g.gain.value = 0;
+  g.gain.setTargetAtTime(level, ctx.currentTime, 0.2);
+  src.connect(bp).connect(g).connect(bus);
+  src.start();
+  return {
+    set: (v: number) => g.gain.setTargetAtTime(v, ctx.currentTime, 0.4),
+    stop: () => {
+      g.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
+      src.stop(ctx.currentTime + 0.6);
+    },
+  };
+};
+
+/** The receiver lifted off its cradle: a plastic clack and the hook springing up. */
+export const receiverLift = () => {
+  if (!A) return;
+  const { ctx, bus } = A;
+  const t = ctx.currentTime + 0.01;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer(ctx, 0.08);
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 1500;
+  bp.Q.value = 2;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.35, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+  src.connect(bp).connect(g).connect(bus);
+  src.start(t);
+  const o = ctx.createOscillator();
+  o.frequency.setValueAtTime(900, t + 0.06);
+  o.frequency.exponentialRampToValueAtTime(500, t + 0.16);
+  const og = ctx.createGain();
+  og.gain.setValueAtTime(0.06, t + 0.06);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+  o.connect(og).connect(bus);
+  o.start(t + 0.06);
+  o.stop(t + 0.22);
+};
+
+/** A heavy door bolt sliding home. */
+export const lockClunk = () => {
+  if (!A) return;
+  const { ctx, bus } = A;
+  const t = ctx.currentTime + 0.01;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer(ctx, 0.25, true);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 700;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.5, t + 0.12);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+  src.connect(lp).connect(g).connect(bus);
+  src.start(t);
+  const o = ctx.createOscillator();
+  o.frequency.setValueAtTime(90, t + 0.12);
+  o.frequency.exponentialRampToValueAtTime(45, t + 0.3);
+  const og = ctx.createGain();
+  og.gain.setValueAtTime(0.5, t + 0.12);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+  o.connect(og).connect(bus);
+  o.start(t + 0.12);
+  o.stop(t + 0.36);
+};

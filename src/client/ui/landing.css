@@ -1135,3 +1135,189 @@ body,
   border: 1px solid rgba(233, 225, 210, 0.4);
   cursor: pointer;
 }
+
+/* bedroom checklist: what to do right now */
+.noge-goals {
+  position: absolute;
+  left: 16px;
+  top: 132px;
+  z-index: 7;
+  max-width: min(360px, 62vw);
+  padding: 10px 14px 8px;
+  background: rgba(10, 7, 5, 0.62);
+  border: 1px solid rgba(240, 210, 160, 0.22);
+  border-radius: 6px;
+  pointer-events: none;
+  font-family: var(--serif-display);
+  color: rgba(240, 230, 210, 0.92);
+  text-shadow: 0 1px 4px #000;
+}
+.noge-goals-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: #ffd9a0;
+}
+.noge-goals ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.noge-goals li {
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 2px 0;
+}
+.noge-goals li span {
+  display: inline-block;
+  width: 1.1em;
+  color: #ffd9a0;
+}
+.noge-goals li.done {
+  color: rgba(200, 230, 190, 0.75);
+  text-decoration: line-through;
+}
+@media (max-width: 600px) {
+  .noge-goals {
+    top: 64px;
+    left: 8px;
+    padding: 7px 10px 6px;
+  }
+  .noge-goals li {
+    font-size: 11px;
+  }
+}
+
+/* ───────────── THE LAST CONNECTION: the telephone's wiring ───────────── */
+.noge-wiring {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 2vw;
+  background: radial-gradient(ellipse at 50% 45%, rgba(10, 6, 4, 0.55) 0%, rgba(0, 0, 0, 0.92) 75%);
+  pointer-events: auto;
+  font-family: var(--serif-display);
+  color: #e9e1d2;
+  animation: noge-phone-in 0.9s ease-out;
+  user-select: none;
+  touch-action: none;
+}
+@keyframes noge-phone-in {
+  from { opacity: 0; transform: scale(1.06); filter: blur(3px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.noge-wiring-head { text-align: center; }
+.noge-wiring-title {
+  margin: 0;
+  font-size: clamp(16px, 2.4vw, 24px);
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: #f2dfb6;
+  text-shadow: 0 0 12px rgba(255, 200, 120, 0.35);
+}
+.noge-wiring-sub { margin: 2px 0 0; font-size: 13px; color: #b9ab94; letter-spacing: 0.04em; }
+.noge-wiring-attempts { margin: 6px 0 0; display: flex; gap: 8px; justify-content: center; align-items: center; }
+.noge-wiring-attempts span {
+  width: 13px; height: 13px; border-radius: 50%;
+  background: #2a1a14; border: 1px solid #6b4a2a;
+}
+.noge-wiring-attempts span.is-left { background: radial-gradient(circle at 35% 35%, #ffe0a0, #c77a2a); box-shadow: 0 0 8px rgba(255, 170, 80, 0.6); }
+.noge-wiring-attempts em { font-style: normal; font-size: 12px; letter-spacing: 0.12em; color: #d9c59a; margin-left: 4px; text-transform: uppercase; }
+.noge-wiring-svg { width: min(96vw, 135vh, 1000px); height: auto; max-height: 68vh; }
+.noge-wiring-foot {
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center;
+  width: min(96vw, 1000px);
+}
+.noge-wiring-help { flex: 1 1 260px; margin: 0; font-size: 12.5px; color: #b9ab94; text-align: center; font-family: var(--serif-body, serif); }
+.noge-wiring button {
+  font-family: var(--serif-display); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer;
+}
+.noge-wiring-back {
+  padding: 8px 14px; font-size: 11.5px; background: rgba(20, 12, 9, 0.8); color: #d8c8a8;
+  border: 1px solid rgba(216, 200, 168, 0.3); border-radius: 4px;
+}
+.noge-wiring-test {
+  padding: 12px 22px; font-size: 14px; color: #2a1a08;
+  background: linear-gradient(180deg, #f0d48a, #b38734 60%, #7a5a1e);
+  border: 2px solid #4a3410; border-radius: 6px;
+  box-shadow: 0 0 18px rgba(255, 190, 90, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.noge-wiring-test:disabled { filter: grayscale(0.8) brightness(0.55); box-shadow: none; cursor: default; }
+.noge-wiring button:disabled { cursor: default; opacity: 0.6; }
+.noge-wiring-keys { margin: 0; font-size: 11px; color: rgba(185, 171, 148, 0.6); letter-spacing: 0.06em; }
+.noge-wiring.is-static::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,0.06) 0 1px, transparent 1px 3px);
+  animation: noge-static 0.12s steps(2) infinite;
+  mix-blend-mode: screen;
+}
+@keyframes noge-static {
+  0% { transform: translateY(0); opacity: 0.9; }
+  50% { transform: translateY(2px); opacity: 0.5; }
+  100% { transform: translateY(-1px); opacity: 1; }
+}
+.noge-wiring.is-ok .noge-wiring-title { color: #ffe7b0; text-shadow: 0 0 18px rgba(255, 210, 130, 0.7); }
+.noge-wiring .ph-dia-title { font: 600 13px 'Courier New', monospace; fill: #4a3a24; opacity: 0.7; letter-spacing: 1px; }
+.noge-wiring .ph-dia-text { font: 600 15px 'Courier New', monospace; fill: #3a2c18; opacity: 0.8; }
+.noge-wiring .ph-small { font: 600 11px 'Courier New', monospace; fill: #9d8a64; letter-spacing: 2px; }
+.noge-wiring .ph-term-letter { font: 700 30px 'Times New Roman', serif; fill: #e3cfa0; }
+.noge-wiring .ph-term { cursor: pointer; }
+.noge-wiring .ph-term.is-target circle { filter: drop-shadow(0 0 6px rgba(255, 220, 150, 0.8)); }
+.noge-wiring .ph-wire.is-wrong .ph-wire-core { animation: noge-wrong 0.28s steps(2) infinite; }
+.noge-wiring .ph-term.is-wrong circle { animation: noge-wrong-t 0.28s steps(2) infinite; }
+@keyframes noge-wrong {
+  0% { stroke: #ff3b2a; }
+  100% { stroke: #ffd1c8; }
+}
+@keyframes noge-wrong-t {
+  0% { fill: #ff3b2a; }
+  100% { fill: #ffd1c8; }
+}
+.noge-wiring .ph-wire.is-selected .ph-wire-core { filter: drop-shadow(0 0 5px rgba(255, 233, 184, 0.9)); }
+.noge-wiring .ph-wire.is-live .ph-wire-core { filter: drop-shadow(0 0 4px rgba(255, 207, 122, 0.8)); }
+.noge-wiring .ph-grip { cursor: grab; }
+.noge-wiring .ph-spark { animation: noge-spark 0.5s ease-out forwards; }
+@keyframes noge-spark {
+  from { opacity: 1; transform-box: fill-box; }
+  to { opacity: 0; }
+}
+/* the repairman's note */
+.noge-note {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-1.2deg);
+  z-index: 14; width: min(440px, 86vw); padding: 22px 26px 18px;
+  background: #d9ccaa; color: #2a2016;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8), inset 0 0 60px rgba(120, 90, 40, 0.35);
+  font-family: 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive; font-size: 15px; line-height: 1.5;
+  pointer-events: auto;
+}
+.noge-note p { margin: 0 0 8px; }
+.noge-note ul { margin: 0 0 8px; padding-left: 20px; }
+.noge-note-head { font-family: 'Courier New', monospace; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; border-bottom: 1px solid rgba(42, 32, 22, 0.4); padding-bottom: 4px; }
+.noge-note-sign { text-align: right; font-style: italic; }
+.noge-note-inline { top: auto; bottom: 14px; transform: translateX(-50%) rotate(-1deg); }
+/* the line went dead */
+.noge-fail {
+  position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; text-align: center; gap: 16px;
+  background: rgba(0, 0, 0, 0.94); color: #e9e1d2; pointer-events: auto; animation: noge-end-in 2.4s ease-out;
+}
+.noge-fail h1 {
+  margin: 0; font-family: var(--serif-display); font-weight: 400; letter-spacing: 0.3em; text-transform: uppercase;
+  font-size: clamp(22px, 4vw, 46px); color: #d9a898;
+}
+.noge-fail-buttons { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+.noge-fail button {
+  font-family: var(--serif-display); letter-spacing: 0.18em; text-transform: uppercase; padding: 12px 22px;
+  background: transparent; color: #e9e1d2; border: 1px solid rgba(233, 225, 210, 0.4); cursor: pointer;
+}
+/* she was finally heard */
+.noge-banner {
+  position: fixed; left: 0; right: 0; top: 40%; margin: 0; z-index: 9; text-align: center;
+  font-family: var(--serif-display); font-size: clamp(22px, 4.2vw, 52px); letter-spacing: 0.32em;
+  color: #fff1d6; text-shadow: 0 0 30px rgba(255, 210, 140, 0.7), 0 2px 8px #000;
+  pointer-events: none; animation: noge-end-in 3s ease-out;
+}

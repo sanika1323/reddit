@@ -38,7 +38,7 @@ const MOODS: Record<Zone, Mood> = {
   corridor: { fog: '#140d09', density: 0.022, sky: '#7a5a3e', ground: '#120b07', hemi: 0.75 },
   parlor: { fog: '#140c08', density: 0.026, sky: '#7d5a3c', ground: '#160d08', hemi: 0.72 },
   maze: { fog: '#0b0d0e', density: 0.05, sky: '#5e6c76', ground: '#100c0a', hemi: 0.8 },
-  bedroom: { fog: '#140e0a', density: 0.03, sky: '#7a6650', ground: '#160f0a', hemi: 0.8 },
+  bedroom: { fog: '#1a130d', density: 0.014, sky: '#a08a6a', ground: '#2a1e14', hemi: 1.9 },
 };
 
 /** Fog colour/density and ambient tint ease between rooms as you walk. */
