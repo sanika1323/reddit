@@ -82,7 +82,11 @@ const Glyph = (p: { t: Terminal; x: number; y: number }) => {
 
 export const NoteText = () => (
   <>
+<<<<<<< HEAD
     <p className="noge-repairnote-head">Telephone repair service: work note</p>
+=======
+    <p className="noge-note-head">Telephone repair service: work note</p>
+>>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
     <p>Telephone in the little girl&apos;s room. Someone has rewired it wrong. It rings, but nobody on the other end can hear her.</p>
     <p>To put it right:</p>
     <ul>
@@ -90,7 +94,11 @@ export const NoteText = () => (
       <li>Green goes to earth, as always.</li>
       <li>Never put yellow on the negative line. It kills the voice.</li>
     </ul>
+<<<<<<< HEAD
     <p className="noge-repairnote-sign">J. Mercer, line repairs</p>
+=======
+    <p className="noge-note-sign">J. Mercer, line repairs</p>
+>>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
   </>
 );
 
@@ -462,7 +470,11 @@ export const PhonePuzzle = () => {
         </button>
       </div>
       {showNote && (
+<<<<<<< HEAD
         <div className="noge-repairnote noge-repairnote-inline" aria-label="The repairman's note">
+=======
+        <div className="noge-note noge-note-inline" aria-label="The repairman's note">
+>>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
           <NoteText />
         </div>
       )}
