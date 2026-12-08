@@ -8,6 +8,8 @@ import { onHaunt } from '../landing/haunt';
 import { setVolume, startAmbience, thunder, uiTick, whisper } from '../audio/ambience';
 import { Title } from './Title';
 import { IntroCall } from './IntroCall';
+import { fetchLeaderboard, runIsOver, TIME_LIMIT, type Leaderboard } from '../interior/run';
+import { LeaderboardList } from './RunHud';
 import {
   CREDITS,
   isTouch,
@@ -18,7 +20,7 @@ import {
   type Settings,
 } from './settings';
 
-type Panel = 'none' | 'settings' | 'credits';
+type Panel = 'none' | 'settings' | 'credits' | 'leaderboard';
 type Stage = 'menu' | 'leaving' | 'call' | 'interior';
 
 // the house is only downloaded when you go inside
@@ -62,7 +64,9 @@ export const Landing = () => {
   const [stage, setStage] = useState<Stage>(() => (startInside() ? 'interior' : 'menu'));
   const [active, setActive] = useState(0);
   const [flash, setFlash] = useState(false);
-  const [hasSave, setHasSave] = useState(() => loadProgress() !== null);
+  const [hasSave, setHasSave] = useState(() => loadProgress() !== null && !runIsOver());
+  const [board, setBoard] = useState<Leaderboard | null>(null);
+  const [boardLoading, setBoardLoading] = useState(false);
   const audioOn = useRef(false);
   // effects tier is fixed for the lifetime of the canvas
   const [lowQuality] = useState(() => settings.reduceEffects);
@@ -71,6 +75,7 @@ export const Landing = () => {
   const items = [
     { id: 'new', label: 'New Game', enabled: true },
     { id: 'continue', label: 'Continue', enabled: hasSave },
+    { id: 'leaderboard', label: 'Leaderboard', enabled: true },
     { id: 'settings', label: 'Settings', enabled: true },
     { id: 'credits', label: 'Credits', enabled: true },
   ] as const;
@@ -115,6 +120,13 @@ export const Landing = () => {
       setStage('leaving');
       window.setTimeout(() => setStage(id === 'continue' ? 'interior' : 'call'), 1400);
     } else {
+      if (id === 'leaderboard') {
+        setBoardLoading(true);
+        void fetchLeaderboard().then((b) => {
+          setBoard(b);
+          setBoardLoading(false);
+        });
+      }
       setPanel(id);
     }
   };
@@ -207,7 +219,16 @@ export const Landing = () => {
       {panel !== 'none' && (
         <div className="noge-panel-wrap" onClick={() => setPanel('none')}>
           <section className="noge-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal>
-            {panel === 'settings' ? (
+            {panel === 'leaderboard' ? (
+              <>
+                <h2>Leaderboard</h2>
+                <p className="noge-note">
+                  Answer her before the clock runs out. You have {Math.round(TIME_LIMIT / 60)} minutes from her first game to her telephone, and
+                  if she catches you twice in the passage, you never leave.
+                </p>
+                <LeaderboardList board={board} loading={boardLoading} />
+              </>
+            ) : panel === 'settings' ? (
               <>
                 <h2>Settings</h2>
                 <Slider icon={<SpeakerIcon />} label="Volume" value={settings.volume} onChange={(v) => setSettings((s) => ({ ...s, volume: v }))} />

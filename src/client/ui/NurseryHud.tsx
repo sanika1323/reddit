@@ -6,7 +6,11 @@ import { mazeState } from '../interior/maze';
 import { LetterLock } from './LetterLock';
 import { bedroom, bedroomHook } from '../interior/bedroomState';
 import { subtitles } from '../audio/voice';
-import { nextRun } from '../interior/daily';
+import { NoteText, PhonePuzzle } from './PhonePuzzle';
+import { phoneHook } from '../interior/phoneState';
+import { Flashback } from './Flashback';
+import { RunHud, RunResult } from './RunHud';
+import { freshNight } from './night';
 
 /**
  * Minimal overlay for the nursery game: the remaining time, one line of
@@ -25,9 +29,13 @@ export const NurseryHud = () => {
   const [peek, setPeek] = useState('');
   const [sub, setSub] = useState<{ id: number; text: string } | null>(null);
   const [prompt, setPrompt] = useState('');
+  const [goals, setGoals] = useState<{ title: string; items: Array<{ text: string; done: boolean }> } | null>(null);
   const [holding, setHolding] = useState('');
   const [photo, setPhoto] = useState(false);
   const [ending, setEnding] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [banner, setBanner] = useState('');
   const [log, setLog] = useState<string[] | null>(null);
   const sepia = useRef<HTMLDivElement>(null);
   const [line, setLine] = useState<{ id: number; text: string } | null>(null);
@@ -42,9 +50,13 @@ export const NurseryHud = () => {
     let lastSub = 0;
     let subOn = false;
     let lastPrompt = '';
+    let lastGoals = '';
     let lastHolding = '';
     let lastPhoto = false;
     let lastEnding = false;
+    let lastReading = false;
+    let lastFailed = false;
+    let lastBanner = '';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'l' || e.key === 'L') setLog((v) => (v ? null : [...subtitles.log].reverse().slice(0, 14)));
     };
@@ -106,6 +118,11 @@ export const NurseryHud = () => {
         lastPrompt = bedroom.prompt;
         setPrompt(lastPrompt);
       }
+      const gk = bedroom.goalTitle + bedroom.goals.map((g) => g.text + (g.done ? '1' : '0')).join('|');
+      if (gk !== lastGoals) {
+        lastGoals = gk;
+        setGoals(bedroom.goalTitle ? { title: bedroom.goalTitle, items: bedroom.goals.map((g) => ({ ...g })) } : null);
+      }
       if (bedroom.holding !== lastHolding) {
         lastHolding = bedroom.holding;
         setHolding(lastHolding);
@@ -114,6 +131,18 @@ export const NurseryHud = () => {
       if (ph !== lastPhoto) {
         lastPhoto = ph;
         setPhoto(ph);
+      }
+      if (bedroom.reading !== lastReading) {
+        lastReading = bedroom.reading;
+        setReading(lastReading);
+      }
+      if (bedroom.failed !== lastFailed) {
+        lastFailed = bedroom.failed;
+        setFailed(lastFailed);
+      }
+      if (bedroom.banner !== lastBanner) {
+        lastBanner = bedroom.banner;
+        setBanner(lastBanner);
       }
       if (bedroom.ending !== lastEnding) {
         lastEnding = bedroom.ending;
@@ -177,22 +206,54 @@ export const NurseryHud = () => {
           <img src="/photo-girl.webp" alt="" />
         </div>
       )}
+      <Flashback />
       {sub && (
         <p key={sub.id} className="noge-subtitle">
           {sub.text}
         </p>
       )}
       {prompt && <p className="noge-prompt">{prompt}</p>}
-      {holding && (
+      {goals && !ending && (
+        <div className="noge-goals" aria-label="What to do">
+          <p className="noge-goals-title">{goals.title}</p>
+          <ul>
+            {goals.items.map((g) => (
+              <li key={g.text} className={g.done ? 'done' : ''}>
+                <span aria-hidden="true">{g.done ? '✓' : '○'}</span> {g.text}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {holding && !failed && (
         <div className="noge-actions">
           <button type="button" onClick={() => bedroomHook.act?.('use')}>
-            {holding === 'sit' ? 'Sit' : holding === 'stand' ? 'Stand up' : holding === 'hover' ? 'Use' : 'Put down'}
+            {reading ? 'Put it down' : 'Use'}
           </button>
-          {holding !== 'sit' && holding !== 'stand' && (
-            <button type="button" onClick={() => bedroomHook.act?.('rotate')}>
-              Turn
+        </div>
+      )}
+      <PhonePuzzle />
+      {reading && (
+        <div className="noge-repairnote" role="dialog" aria-label="A note on her nightstand">
+          <NoteText />
+        </div>
+      )}
+      {banner && <p className="noge-banner">{banner}</p>}
+      {failed && (
+        <div className="noge-fail" role="dialog" aria-label="The line went dead">
+          <h1>The line went dead</h1>
+          <p className="noge-ending-tag">“You couldn&apos;t hear me either...”</p>
+          <div className="noge-fail-buttons">
+            <button type="button" onClick={() => phoneHook.retry?.()}>
+              Try the wires again
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => freshNight(false)}
+            >
+              Start over
+            </button>
+          </div>
         </div>
       )}
       {log && (
@@ -206,16 +267,10 @@ export const NurseryHud = () => {
           <h1>No One Gets Out</h1>
           <p className="noge-ending-tag">“Unless someone answers.”</p>
           <p className="noge-ending-text">
-            She called for years, and nobody came. Tonight, someone did. The house is quiet now; the telephone will not ring again.
+            She called every night, and nobody heard her. Tonight, someone did. The house is quiet now; the telephone will not ring again.
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              nextRun();
-              window.location.hash = '';
-              window.location.reload();
-            }}
-          >
+          <RunResult />
+          <button type="button" onClick={() => freshNight(true)}>
             Play again
           </button>
         </div>
@@ -232,6 +287,7 @@ export const NurseryHud = () => {
           {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
         </p>
       )}
+      <RunHud />
       {line && (
         <p key={line.id} className="noge-toast noge-game-line">
           {line.text}

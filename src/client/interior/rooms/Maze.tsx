@@ -4,7 +4,9 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useTexture } from '@react-three/drei';
 import { Static } from '../props/Static';
 import { bx } from '../props/builders';
-import { Candle, WallCandelabra } from '../props/Lights';
+import { Candle, TableLamp, WallCandelabra } from '../props/Lights';
+import { Toy3D } from '../props/Toys3D';
+import { TOY_HEIGHT } from '../props/toyKit';
 import { H, MAZE, PARLOR, SECRET } from '../layout';
 import { player } from '../playerState';
 import { fx, say, startScare } from '../fx';
@@ -14,11 +16,10 @@ import {
   clearLine,
   maze,
   mazeState,
-  type MazeDoor,
+  type MazeItem,
 } from '../maze';
 import {
   creak,
-  doorSlam,
   footstep,
   giggle,
   musicBox,
@@ -28,16 +29,17 @@ import {
 } from '../../audio/ambience';
 import { playVoice, undertone } from '../../audio/voice';
 
-// The forgotten maze behind the nursery: today's corridors, five letter doors,
-// misleading doors, guttering candles, a shadow that is never there when you
-// look, and her voice in the dark.
+// The forgotten passage behind the nursery: one winding corridor, ten things
+// she left in it (five of them hide a letter), guttering candles, a shadow
+// that is never there when you look, and her voice in the dark.
 
 const { x0, x1, z0, z1, cols, rows, cell, ceil } = MAZE;
 const WALL_H = ceil - H;
 const T = 0.22;
-const DOOR_W = 0.88;
-const DOOR_H = 2.05;
 const LETTER_GLOW = '#bfe9ff';
+/** how close you must be, and how long you must look, to search a thing */
+const REACH = 1.7;
+const LOOK_FOR = 0.35;
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const smooth = (x: number) => {
@@ -224,168 +226,209 @@ const buildWalls = (
     [0.12, WALL_H - 2.5, SECRET.w + 0.3],
     [tx0 + 0.02, H + 2.5 + (WALL_H - 2.5) / 2, SECRET.z]
   );
-  // door frames for every door
-  for (const d of maze.doors) {
-    const cos = Math.cos(d.rotY);
-    const sin = Math.sin(d.rotY);
-    const at = (
-      lx: number,
-      ly: number,
-      lz: number
-    ): [number, number, number] => [
-      d.x + lx * cos + lz * sin,
-      H + ly,
-      d.z - lx * sin + lz * cos,
-    ];
-    const rot: [number, number, number] = [0, d.rotY, 0];
-    b.add(
-      'darkWood',
-      new THREE.BoxGeometry(0.09, DOOR_H + 0.1, 0.12),
-      at(-DOOR_W / 2 - 0.05, (DOOR_H + 0.1) / 2, 0.06),
-      rot
-    );
-    b.add(
-      'darkWood',
-      new THREE.BoxGeometry(0.09, DOOR_H + 0.1, 0.12),
-      at(DOOR_W / 2 + 0.05, (DOOR_H + 0.1) / 2, 0.06),
-      rot
-    );
-    b.add(
-      'darkWood',
-      new THREE.BoxGeometry(DOOR_W + 0.28, 0.12, 0.14),
-      at(0, DOOR_H + 0.08, 0.06),
-      rot
-    );
-    b.add(
-      'blackWood',
-      new THREE.BoxGeometry(DOOR_W, DOOR_H, 0.004),
-      at(0, DOOR_H / 2, 0.006),
-      rot
-    );
+};
+
+/** A floor candle beside every item, so each one can be seen down the passage. */
+const itemCandles = () =>
+  maze.items.map((d) => ({
+    x: d.x + 0.48 * Math.cos(d.rotY) + 0.12 * Math.sin(d.rotY),
+    z: d.z - 0.48 * Math.sin(d.rotY) + 0.12 * Math.cos(d.rotY),
+  }));
+
+type ItemRun = {
+  status: 'idle' | 'searching' | 'done';
+  look: number;
+  t: number;
+};
+
+const wood = '#3b2a1e';
+
+/** The object itself (local space: standing on the floor, front facing +z). */
+const ItemBody = (p: { d: MazeItem }) => {
+  switch (p.d.kind) {
+    case 'teddy':
+    case 'horse':
+    case 'soldier':
+      // the same 3D toys as in her chest, standing on the floor
+      return (
+        <group position={[0, TOY_HEIGHT[p.d.kind] * 0.575, 0]} scale={1.15} rotation={[0, p.d.kind === 'horse' ? 0.9 : 0, 0]}>
+          <Toy3D kind={p.d.kind} />
+        </group>
+      );
+    case 'lamp':
+      return (
+        <group>
+          <mesh position={[0, 0.3, 0]}>
+            <cylinderGeometry args={[0.22, 0.22, 0.04, 16]} />
+            <meshStandardMaterial color={wood} roughness={0.8} />
+          </mesh>
+          <mesh position={[0, 0.15, 0]}>
+            <cylinderGeometry args={[0.03, 0.05, 0.3, 8]} />
+            <meshStandardMaterial color={wood} roughness={0.8} />
+          </mesh>
+          <TableLamp position={[0, 0.32, 0]} />
+        </group>
+      );
+    case 'books':
+      return (
+        <group>
+          {[0, 1, 2, 3].map((i) => (
+            <mesh key={i} position={[(i % 2) * 0.03 - 0.015, 0.035 + i * 0.07, 0]} rotation={[0, i * 0.35, 0]}>
+              <boxGeometry args={[0.3, 0.065, 0.22]} />
+              <meshStandardMaterial color={['#4a1f1a', '#26324a', '#3d3a22', '#2a1e2e'][i] ?? '#333'} roughness={0.85} />
+            </mesh>
+          ))}
+        </group>
+      );
+    case 'ball':
+      return (
+        <mesh position={[0, 0.16, 0]}>
+          <sphereGeometry args={[0.16, 20, 14]} />
+          <meshStandardMaterial color="#8a2a22" roughness={0.6} />
+        </mesh>
+      );
+    case 'musicbox':
+      return (
+        <group>
+          <mesh position={[0, 0.09, 0]}>
+            <boxGeometry args={[0.32, 0.18, 0.22]} />
+            <meshStandardMaterial color="#5a3424" roughness={0.6} />
+          </mesh>
+          <mesh name="lid" position={[0, 0.19, -0.11]} rotation={[-0.5, 0, 0]}>
+            <boxGeometry args={[0.32, 0.02, 0.22]} />
+            <meshStandardMaterial color="#5a3424" roughness={0.6} />
+          </mesh>
+          <mesh position={[0, 0.2, 0]}>
+            <cylinderGeometry args={[0.02, 0.02, 0.06, 8]} />
+            <meshStandardMaterial color="#c9b48a" metalness={0.6} roughness={0.4} />
+          </mesh>
+        </group>
+      );
+    case 'blocks':
+      return (
+        <group>
+          {[
+            [-0.12, 0.07, 0, '#7a3a2a'],
+            [0.1, 0.07, 0.04, '#2f4a5a'],
+            [-0.01, 0.21, 0.02, '#8a7a3a'],
+          ].map(([x, y, z, c], i) => (
+            <mesh key={i} position={[x as number, y as number, z as number]} rotation={[0, i * 0.5, 0]}>
+              <boxGeometry args={[0.14, 0.14, 0.14]} />
+              <meshStandardMaterial color={c as string} roughness={0.8} />
+            </mesh>
+          ))}
+        </group>
+      );
+    case 'frame':
+      return (
+        <group position={[0, 0, -0.3]} rotation={[-0.18, 0, 0]}>
+          <mesh position={[0, 0.42, 0]}>
+            <boxGeometry args={[0.6, 0.8, 0.04]} />
+            <meshStandardMaterial color="#6b4e24" metalness={0.4} roughness={0.5} />
+          </mesh>
+          <mesh position={[0, 0.42, 0.022]}>
+            <planeGeometry args={[0.48, 0.68]} />
+            <meshStandardMaterial color="#1a1512" roughness={1} />
+          </mesh>
+        </group>
+      );
+    case 'stool':
+    default:
+      return (
+        <group>
+          <mesh position={[0, 0.44, 0]}>
+            <boxGeometry args={[0.36, 0.05, 0.36]} />
+            <meshStandardMaterial color={wood} roughness={0.8} />
+          </mesh>
+          {[
+            [-1, -1],
+            [1, -1],
+            [-1, 1],
+            [1, 1],
+          ].map(([a, b], i) => (
+            <mesh key={i} position={[a! * 0.14, 0.21, b! * 0.14]}>
+              <boxGeometry args={[0.04, 0.42, 0.04]} />
+              <meshStandardMaterial color={wood} roughness={0.8} />
+            </mesh>
+          ))}
+        </group>
+      );
   }
 };
 
-/** Two floor candles in front of each door, a little to either side. */
-const doorCandles = () =>
-  maze.doors.flatMap((d) =>
-    [-0.62, 0.62].map((lx) => ({
-      x: d.x + lx * Math.cos(d.rotY) + 0.32 * Math.sin(d.rotY),
-      z: d.z - lx * Math.sin(d.rotY) + 0.32 * Math.cos(d.rotY),
-    }))
-  );
-
-type DoorRun = {
-  status: 'closed' | 'opening' | 'open' | 'slammed' | 'tried';
-  t: number;
-  open: number;
-  peek: number;
-  reveal: number;
+/** How high the letter rises above each kind of thing. */
+const TOP: Record<MazeItem['kind'], number> = {
+  teddy: 0.55,
+  horse: 0.65,
+  soldier: 0.55,
+  lamp: 0.85,
+  books: 0.32,
+  ball: 0.34,
+  musicbox: 0.24,
+  blocks: 0.3,
+  frame: 0.85,
+  stool: 0.48,
 };
 
-const DoorView = (p: { d: MazeDoor }) => {
+const ItemView = (p: { d: MazeItem }) => {
   const d = p.d;
-  const glow = useMemo(
+  const letterMat = useMemo(
     () =>
       d.letter
-        ? letterTexture(d.letter, 'glow')
-        : d.fake === 'false'
-          ? letterTexture(d.decoy, 'decoy')
-          : null,
-    [d]
-  );
-  const scratch = useMemo(
-    () =>
-      d.letter && (d.clue === 'scratch' || d.clue === 'whisper')
-        ? letterTexture(d.letter, 'scratch')
-        : null,
-    [d]
-  );
-  const glowMat = useMemo(
-    () =>
-      glow
-        ? new THREE.MeshBasicMaterial({
-            map: glow,
+        ? new THREE.SpriteMaterial({
+            map: letterTexture(d.letter, 'glow'),
             transparent: true,
             opacity: 0,
             depthWrite: false,
             toneMapped: false,
-            color: d.fake ? '#ff9a8a' : LETTER_GLOW,
+            fog: false,
+            color: LETTER_GLOW,
           })
         : null,
-    [glow, d.fake]
+    [d]
   );
-  const scratchMat = useMemo(
+  const glintMat = useMemo(
     () =>
-      scratch
-        ? new THREE.MeshBasicMaterial({
-            map: scratch,
-            transparent: true,
-            opacity: 0,
-            depthWrite: false,
-          })
-        : null,
-    [scratch]
-  );
-  const keyMat = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: '#ffb46a',
+      new THREE.SpriteMaterial({
+        map: glintTexture(),
         transparent: true,
         opacity: 0,
-        toneMapped: false,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        fog: false,
       }),
     []
   );
   return (
-    <group
-      name={`mdoor-${d.id}`}
-      position={[d.x, H, d.z]}
-      rotation={[0, d.rotY, 0]}
-    >
-      {glowMat ? (
-        <mesh name="letter" position={[0, 1.35, 0.022]} material={glowMat}>
-          <planeGeometry args={[0.62, 0.62]} />
-        </mesh>
-      ) : null}
-      <group name="leaf" position={[-DOOR_W / 2, 0, 0.045]}>
-        <mesh position={[DOOR_W / 2, DOOR_H / 2, 0]}>
-          <boxGeometry args={[DOOR_W - 0.02, DOOR_H - 0.02, 0.05]} />
-          <meshStandardMaterial color="#3b2a1e" roughness={0.85} />
-        </mesh>
-        {/* raised panels */}
-        {[0.55, 1.45].map((y) => (
-          <mesh key={y} position={[DOOR_W / 2, y, 0.03]}>
-            <boxGeometry args={[DOOR_W - 0.24, 0.62, 0.02]} />
-            <meshStandardMaterial color="#2e2118" roughness={0.9} />
-          </mesh>
-        ))}
-        <mesh position={[DOOR_W - 0.12, 1.0, 0.05]}>
-          <sphereGeometry args={[0.03, 10, 8]} />
-          <meshStandardMaterial
-            color="#8a6a2e"
-            metalness={0.9}
-            roughness={0.35}
-          />
-        </mesh>
-        <mesh
-          name="keyhole"
-          position={[DOOR_W - 0.12, 0.9, 0.036]}
-          material={keyMat}
-        >
-          <planeGeometry args={[0.025, 0.055]} />
-        </mesh>
-        {scratchMat ? (
-          <mesh
-            name="scratch"
-            position={[DOOR_W / 2, 1.42, 0.042]}
-            material={scratchMat}
-          >
-            <planeGeometry args={[0.55, 0.55]} />
-          </mesh>
-        ) : null}
+    <group name={`mitem-${d.id}`} position={[d.x, H, d.z]} rotation={[0, d.rotY, 0]}>
+      <group name="body">
+        <ItemBody d={d} />
       </group>
+      <sprite name="glint" material={glintMat} position={[0, TOP[d.kind] + 0.14, 0.05]} scale={[0.3, 0.3, 1]} />
+      {letterMat ? (
+        <sprite name="letter" material={letterMat} position={[0, TOP[d.kind] + 0.35, 0]} scale={[0.55, 0.55, 1]} />
+      ) : null}
     </group>
   );
+};
+
+/** A soft sparkle that says "look here". */
+let glint: THREE.Texture | null = null;
+const glintTexture = () => {
+  if (glint) return glint;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  if (g) {
+    const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, 'rgba(255,240,210,1)');
+    grd.addColorStop(0.25, 'rgba(255,210,150,0.5)');
+    grd.addColorStop(1, 'rgba(255,190,120,0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 64, 64);
+  }
+  glint = new THREE.CanvasTexture(c);
+  return glint;
 };
 
 export const Maze = () => {
@@ -419,13 +462,7 @@ export const Maze = () => {
       });
   }, [scene]);
   const run = useRef({
-    doors: maze.doors.map((): DoorRun => ({
-      status: 'closed',
-      t: 0,
-      open: 0,
-      peek: 0,
-      reveal: 0,
-    })),
+    items: maze.items.map((): ItemRun => ({ status: 'idle', look: 0, t: 0 })),
     power: 1,
     flickerAt: 6,
     flickerSeq: [] as Array<[number, number]>,
@@ -450,7 +487,7 @@ export const Maze = () => {
     run.current.flickerSeq = seq.map(([t, v]) => [run.current.clock + t, v]);
   };
 
-  const found = (d: MazeDoor) => {
+  const found = (d: MazeItem) => {
     if (!d.letter || mazeState.foundDoors.has(d.id)) return;
     mazeState.foundDoors.add(d.id);
     mazeState.found.push(d.letter);
@@ -461,6 +498,7 @@ export const Maze = () => {
         ? 'Five letters. Find her word.'
         : `A letter: ${d.letter}`
     );
+    playVoice(`l_${d.letter.toLowerCase()}`, { close: true, gain: 1.1 });
     // her encouragement (delayed so it does not talk over a whispered letter)
     const n = mazeState.found.length;
     if (n === 1) playVoice('s_finding', { delay: 2.2 });
@@ -502,7 +540,8 @@ export const Maze = () => {
     if (inMaze !== r.inMaze) {
       r.inMaze = inMaze;
       undertone(inMaze ? 0.42 : 0, 2.5);
-      if (inMaze && mazeState.found.length === 0) say('Find the five letters.');
+      if (inMaze && mazeState.found.length === 0)
+        say('She hid five letters in her things. Look closely at each one.');
     }
 
     // --- light: flicker sequences + random stutters --------------------------
@@ -529,7 +568,7 @@ export const Maze = () => {
       r.power = r.flickerSeq.shift()![1];
     const candle = 0.85 + Math.sin(t * 13.1) * 0.07 + Math.sin(t * 7.3) * 0.06;
 
-    // the nearest candles (wall sconces and the candles by every door) light the corridors
+    // the nearest candles (wall sconces and the candle by every item) light the passage
     const lamps = [
       ...maze.lamps.map((l) => ({
         x: l.x + Math.sin(l.rotY) * 0.3,
@@ -537,7 +576,7 @@ export const Maze = () => {
         z: l.z + Math.cos(l.rotY) * 0.3,
         k: 1,
       })),
-      ...doorCandles().map((c) => ({ x: c.x, y: H + 0.55, z: c.z, k: 0.8 })),
+      ...itemCandles().map((c) => ({ x: c.x, y: H + 0.55, z: c.z, k: 0.45 })),
     ].sort(
       (a, b) =>
         Math.hypot(a.x - player.x, a.z - player.z) -
@@ -563,142 +602,60 @@ export const Maze = () => {
       near.current.intensity = inMaze ? 10 * Math.max(0.08, r.power) : 0;
     }
 
-    // --- doors ---------------------------------------------------------------
+    // --- the things she left: look at one up close to search it -------------
     camera.getWorldDirection(fwd);
-    maze.doors.forEach((d, i) => {
-      const s = r.doors[i]!;
-      const g = scene.getObjectByName(`mdoor-${d.id}`);
+    maze.items.forEach((d, i) => {
+      const s = r.items[i]!;
+      const g = scene.getObjectByName(`mitem-${d.id}`);
       if (!g) return;
-      const dist = Math.hypot(player.x - d.x, player.z - d.z);
-      const pc = cellOf(player.x, player.z);
-      const here = inMaze && pc.c === d.col && pc.r === d.row;
+      const dx = d.x - player.x;
+      const dz = d.z - player.z;
+      const dist = Math.hypot(dx, dz);
+      const facing = (fwd.x * dx + fwd.z * dz) / (dist || 1);
+      const body = g.getObjectByName('body');
+      const glintS = g.getObjectByName('glint') as THREE.Sprite | undefined;
+      const letterS = g.getObjectByName('letter') as THREE.Sprite | undefined;
       s.t += dt;
-      const leaf = g.getObjectByName('leaf');
-      const letter = g.getObjectByName('letter') as THREE.Mesh | undefined;
-      const scratch = g.getObjectByName('scratch') as THREE.Mesh | undefined;
-      const key = g.getObjectByName('keyhole') as THREE.Mesh | undefined;
-      const letterMat = letter?.material as THREE.MeshBasicMaterial | undefined;
-      const scratchMat = scratch?.material as
-        THREE.MeshBasicMaterial | undefined;
-      const keyMat = key?.material as THREE.MeshBasicMaterial | undefined;
-      const facing = (() => {
-        const dx = d.x - player.x;
-        const dz = d.z - player.z;
-        const l = Math.hypot(dx, dz) || 1;
-        return (fwd.x * dx + fwd.z * dz) / l;
-      })();
-
-      if (s.status === 'closed' && here && dist < 1.55) {
-        s.t = 0;
-        if (d.fake || d.clue === 'open') {
-          s.status = 'opening';
-          creak(0.22);
-          if (d.letter && Math.random() < 0.5)
-            playVoice('z_see', { pan: (Math.random() - 0.5) * 1.2 });
-        } else {
-          // locked: it rattles in its frame
-          s.status = 'tried';
-          creak(0.12);
-          footstep(false);
-          if (d.clue === 'whisper') {
-            flicker([
-              [0.2, 0],
-              [2.9, 1],
-            ]);
-            window.setTimeout(
-              () => playVoice('z_remember', { close: true }),
-              500
-            );
-            window.setTimeout(
-              () =>
-                d.letter &&
-                playVoice(`l_${d.letter.toLowerCase()}`, {
-                  close: true,
-                  gain: 1.2,
-                }),
-              2300
-            );
-          }
-          if (d.clue === 'scratch') {
-            flicker([
-              [0.3, 0],
-              [0.55, 0.9],
-              [0.9, 0],
-              [1.35, 1],
-              [1.7, 0],
-              [2.4, 1],
-            ]);
-          }
-        }
-      }
-      // door leaf
-      if (s.status === 'opening') {
-        s.open = Math.min(1, s.open + dt / 1.6);
-        if (d.letter && s.t > 1.2) found(d);
-        if (d.fake && s.t > 1.9) {
-          s.status = 'slammed';
+      if (s.status === 'idle') {
+        if (inMaze && dist < REACH && facing > 0.72) s.look += dt;
+        else s.look = Math.max(0, s.look - dt * 2);
+        if (s.look > LOOK_FOR) {
+          s.status = 'searching';
           s.t = 0;
-          doorSlam();
-          if (d.fake === 'false') giggle(0.14);
-          else whisper();
-          flicker([
-            [0, 0.1],
-            [0.25, 1],
-          ]);
-        }
-        if (d.letter && s.open >= 1) s.status = 'open';
-      }
-      if (s.status === 'slammed') {
-        s.open = Math.max(0, s.open - dt * 6);
-        if (s.t > 6 && !here) s.status = 'closed';
-      }
-      if (leaf) leaf.rotation.y = -1.55 * smooth(s.open);
-      // what each door shows
-      if (letterMat) {
-        if (d.letter)
-          letterMat.opacity =
-            s.open * (0.85 + Math.sin(t * 9 + i) * 0.1) * (0.4 + r.power * 0.6);
-        else {
-          // a false letter that burns away before you can be sure of it
-          const burn =
-            s.status === 'opening'
-              ? Math.max(0, 1 - Math.max(0, s.t - 1.0) / 0.7)
-              : 0;
-          letterMat.opacity = s.open * burn * (Math.random() < 0.15 ? 0.3 : 1);
-          letter?.scale.setScalar(1 + (1 - burn) * 0.4);
+          creak(0.14);
         }
       }
-      if (keyMat)
-        keyMat.opacity =
-          d.clue === 'keyhole' && s.status === 'tried'
-            ? 0.6 + Math.sin(t * 5) * 0.3
-            : 0;
-      if (d.clue === 'keyhole' && s.status === 'tried') {
-        // bend down to the keyhole: get close and look straight at it
-        const peeking = here && dist < 1.0 && facing > 0.82;
-        mazeState.peek = peeking
-          ? (d.letter ?? '')
-          : mazeState.peek === d.letter
-            ? ''
-            : mazeState.peek;
-        if (peeking) {
-          s.peek += dt;
-          if (s.peek > 0.7) found(d);
+      if (s.status === 'searching') {
+        if (body) {
+          const k = 1 - smooth(s.t / 1.1);
+          body.rotation.z = Math.sin(s.t * 28) * 0.07 * k;
+          body.position.y = Math.abs(Math.sin(s.t * 14)) * 0.03 * k;
+        }
+        if (s.t > 1.1) {
+          s.status = 'done';
+          if (body) body.rotation.z = body.position.y = 0;
+          if (d.letter) found(d);
+          else {
+            if (Math.random() < 0.5) whisper();
+            else giggle(0.1);
+            say('Nothing here.');
+          }
         }
       }
-      if (scratchMat) {
-        if (d.clue === 'scratch') {
-          // the gouged letter only shows when the light dies
-          scratchMat.opacity = s.status === 'tried' ? (1 - r.power) * 0.95 : 0;
-          if (s.status === 'tried' && s.t > 2.4 && dist < 2.6) found(d);
-        } else if (d.clue === 'whisper') {
-          const k =
-            s.status === 'tried'
-              ? smooth((s.t - 2.2) / 0.4) * (1 - smooth((s.t - 4.8) / 0.6))
-              : 0;
-          scratchMat.opacity = k * (0.8 + Math.random() * 0.2);
-          if (s.status === 'tried' && s.t > 2.4) found(d);
-        }
+      // a sparkle on everything not yet searched, brighter as you come close
+      if (glintS) {
+        const m = glintS.material;
+        const nearK = 1 - smooth((dist - 1.5) / 5);
+        m.opacity =
+          s.status === 'idle' && inMaze
+            ? (0.25 + 0.5 * nearK) * (0.7 + Math.sin(t * 3 + i * 1.7) * 0.3) * (0.5 + r.power * 0.5)
+            : Math.max(0, m.opacity - dt * 2);
+      }
+      // the letter rises out of it and stays
+      if (letterS) {
+        const k = s.status === 'done' ? smooth((s.t - 1.1) / 0.8) : 0;
+        letterS.material.opacity = k * (0.85 + Math.sin(t * 6 + i) * 0.1) * (0.5 + r.power * 0.5);
+        letterS.position.y = TOP[d.kind] + 0.15 + 0.25 * k + Math.sin(t * 1.6 + i) * 0.03;
       }
     });
     if (!inMaze && mazeState.peek) mazeState.peek = '';
@@ -831,8 +788,8 @@ export const Maze = () => {
           arms={1}
         />
       ))}
-      {maze.doors.map((d) => (
-        <DoorView key={d.id} d={d} />
+      {maze.items.map((d) => (
+        <ItemView key={d.id} d={d} />
       ))}
       <pointLight
         ref={near}
@@ -841,8 +798,8 @@ export const Maze = () => {
         decay={1.5}
         intensity={0}
       />
-      {/* a pair of candles on the floor beside every door, so the doors can be found */}
-      {doorCandles().map((c, i) => (
+      {/* a candle on the floor beside every item, so each can be seen down the passage */}
+      {itemCandles().map((c, i) => (
         <Candle key={`dc${i}`} position={[c.x, H, c.z]} height={0.16 + (i % 3) * 0.07} seed={i * 1.7} halo={0.5} />
       ))}
       <group ref={lightGroup}>

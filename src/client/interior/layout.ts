@@ -170,7 +170,7 @@ export const DOLL_SPOT = { x: 0, z: -28.3 } as const;
 export const NURSERY_START = { x: 0, z: -15.4 } as const;
 
 /** Run-time gates: the parlour doors (closed until the doll lets you pass) and the doll herself. */
-export const gates = { parlor: false, doll: false, maze: false, bedroom: false };
+export const gates = { parlor: false, doll: false, maze: false, bedroom: false, bedroomShut: false };
 
 /** Maze walls (set by maze.ts once today's maze is generated). */
 export const mazeHook: { solid: ((x: number, z: number) => boolean) | null } = { solid: null };
@@ -188,6 +188,8 @@ export const floorAt = (x: number, z: number, y: number): number | null => {
   const level = best > 2.2 ? 1 : 0;
   for (const b of BLOCKERS) if (b.level === level && inRect(b, x, z)) return null;
   if (level === 0 && x < HALL.x0 + 0.05 && !gates.bedroom) return null;
+  // her door has shut behind you (the telephone)
+  if (level === 0 && gates.bedroomShut && x > BEDROOM.x1 - 0.35 && x < HALL.x0 + 0.3) return null;
   if (level === 1) {
     // closed double doors at the end of the passage
     if (!gates.parlor && z < CORRIDOR.z0 + 0.3 && z > PARLOR.z1 - 0.45 && x > CORRIDOR.x0 && x < CORRIDOR.x1) return null;
@@ -271,9 +273,9 @@ export type LightAnchor = {
 
 export const LIGHT_ANCHORS: LightAnchor[] = [
   // her bedroom: two fringed lamps by the bed and one by the window
-  { pos: [-16.55, 1.05, -8.1], color: '#ffb066', intensity: 9, distance: 7, flicker: 0.5, room: 'bedroom' },
-  { pos: [-16.55, 1.05, -5.15], color: '#ffb066', intensity: 7, distance: 6, flicker: 0.4, room: 'bedroom' },
-  { pos: [-14.3, 1.6, -12.15], color: '#ffb46c', intensity: 8, distance: 6.5, flicker: 0.6, room: 'bedroom' },
+  { pos: [-16.55, 1.05, -8.1], color: '#ffb066', intensity: 14, distance: 8, flicker: 0.5, room: 'bedroom' },
+  { pos: [-16.55, 1.05, -5.15], color: '#ffb066', intensity: 11, distance: 7, flicker: 0.4, room: 'bedroom' },
+  { pos: [-14.3, 1.6, -12.15], color: '#ffb46c', intensity: 13, distance: 8, flicker: 0.6, room: 'bedroom' },
   // the candle trail that leads you down to her
   ...TRAIL.filter((_, i) => i % 3 === 1).map(
     (p): LightAnchor => ({ pos: [p[0], p[1] + 0.45, p[2]], color: '#ffa24c', intensity: 5, distance: 5, flicker: 1, room: 'trail' })

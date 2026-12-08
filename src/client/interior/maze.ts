@@ -1,27 +1,34 @@
-// "The Forgotten Maze": today's maze, its five letter doors and the puzzle
-// state. Everything is generated from the shared daily seed (daily.ts).
+// "The Forgotten Maze": today's single winding passage, the things left in
+// it (five of which hide a letter) and the puzzle state. Everything is generated from the shared daily seed (daily.ts).
 import { MAZE, mazeHook } from './layout';
 import { dailyRng, dailyWord, dayKey, runId } from './daily';
 
-export type Clue = 'open' | 'keyhole' | 'whisper' | 'scratch';
 export type Side = 'N' | 'S' | 'E' | 'W';
 
-export type MazeDoor = {
+export type ItemKind =
+  | 'teddy'
+  | 'horse'
+  | 'soldier'
+  | 'lamp'
+  | 'books'
+  | 'ball'
+  | 'musicbox'
+  | 'blocks'
+  | 'frame'
+  | 'stool';
+
+/** Something left in the passage. Five of them hide a letter. */
+export type MazeItem = {
   id: number;
+  kind: ItemKind;
   col: number;
   row: number;
-  side: Side;
-  /** door centre on the wall face, and its facing (into the cell) */
+  /** standing spot (in front of a wall) and its facing, into the passage */
   x: number;
   z: number;
   rotY: number;
-  /** one of the word's letters, or null for a misleading door */
+  /** one of the word's letters, or null when there is nothing inside */
   letter: string | null;
-  clue: Clue | null;
-  /** what a misleading door does */
-  fake: 'empty' | 'false' | null;
-  /** a wrong letter shown (and burned away) by a 'false' door */
-  decoy: string;
 };
 
 export type Lamp = { x: number; z: number; rotY: number };
@@ -30,6 +37,20 @@ const { x0, z0, cols, rows, cell } = MAZE;
 /** entrance cell: the east edge, level with the nursery's secret panel */
 export const ENTRY = { col: cols - 1, row: 4 };
 const HALF_T = 0.11;
+/** cells in the one winding passage */
+const PATH_LEN = 18;
+const KINDS: ItemKind[] = [
+  'teddy',
+  'horse',
+  'soldier',
+  'lamp',
+  'books',
+  'ball',
+  'musicbox',
+  'blocks',
+  'frame',
+  'stool',
+];
 
 export const cellCenter = (c: number, r: number) => ({
   x: x0 + (c + 0.5) * cell,
@@ -40,9 +61,29 @@ export const cellOf = (x: number, z: number) => ({
   r: Math.min(rows - 1, Math.max(0, Math.floor((z - z0) / cell))),
 });
 
+/** A spot against the given wall of a cell, facing back into the cell. */
+const againstWall = (c: number, r: number, s: Side, inset: number) => {
+  const cc = cellCenter(c, r);
+  const off = cell / 2 - HALF_T - inset;
+  return s === 'N'
+    ? { x: cc.x, z: cc.z - off, rotY: 0 }
+    : s === 'S'
+      ? { x: cc.x, z: cc.z + off, rotY: Math.PI }
+      : s === 'W'
+        ? { x: cc.x - off, z: cc.z, rotY: Math.PI / 2 }
+        : { x: cc.x + off, z: cc.z, rotY: -Math.PI / 2 };
+};
+
 const generate = () => {
   const rnd = dailyRng('maze');
-  const pick = <T>(a: T[]) => a[Math.floor(rnd() * a.length)] as T;
+  const shuffle = <T>(a: T[]) => {
+    const b = [...a];
+    for (let i = b.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [b[i], b[j]] = [b[j]!, b[i]!];
+    }
+    return b;
+  };
   // vertical walls V[r][c] at x = x0 + c*cell, horizontal walls Hz[r][c] at z = z0 + r*cell
   const V = Array.from({ length: rows }, () =>
     Array.from({ length: cols + 1 }, () => true)
@@ -50,158 +91,108 @@ const generate = () => {
   const Hz = Array.from({ length: rows + 1 }, () =>
     Array.from({ length: cols }, () => true)
   );
-  const seen = Array.from({ length: rows }, () =>
-    Array.from({ length: cols }, () => false)
-  );
-  // carve a perfect maze (iterative depth-first search) from the entrance
-  const stack: Array<[number, number]> = [[ENTRY.col, ENTRY.row]];
-  seen[ENTRY.row]![ENTRY.col] = true;
-  while (stack.length) {
-    const [c, r] = stack[stack.length - 1]!;
-    const nb: Array<[number, number, Side]> = [];
-    if (c > 0 && !seen[r]![c - 1]) nb.push([c - 1, r, 'W']);
-    if (c < cols - 1 && !seen[r]![c + 1]) nb.push([c + 1, r, 'E']);
-    if (r > 0 && !seen[r - 1]![c]) nb.push([c, r - 1, 'N']);
-    if (r < rows - 1 && !seen[r + 1]![c]) nb.push([c, r + 1, 'S']);
-    if (!nb.length) {
-      stack.pop();
-      continue;
+
+  // one winding passage with no forks: a random self-avoiding walk from the
+  // entrance. A step may not touch an earlier cell of the walk (other than the
+  // one it came from), so the passage never runs alongside itself.
+  const steps: Array<[number, number]> = [
+    [-1, 0],
+    [0, -1],
+    [0, 1],
+    [1, 0],
+  ];
+  const inside = (c: number, r: number) =>
+    c >= 0 && c < cols && r >= 0 && r < rows;
+  const path: Array<{ c: number; r: number }> = [{ c: ENTRY.col, r: ENTRY.row }];
+  const onPath = (c: number, r: number) =>
+    path.some((p) => p.c === c && p.r === r);
+  let budget = 20000;
+  const walk = (): boolean => {
+    if (path.length >= PATH_LEN) return true;
+    if (--budget < 0) return false;
+    const cur = path[path.length - 1]!;
+    // prefer heading west (deeper into the house) early on
+    const order = shuffle(steps).sort(
+      (a, b) => (path.length < 4 ? a[0] - b[0] : 0)
+    );
+    for (const [dc, dr] of order) {
+      const c = cur.c + dc;
+      const r = cur.r + dr;
+      if (!inside(c, r) || onPath(c, r)) continue;
+      const touches = steps.some(
+        ([ec, er]) =>
+          !(c + ec === cur.c && r + er === cur.r) && onPath(c + ec, r + er)
+      );
+      if (touches) continue;
+      path.push({ c, r });
+      if (walk()) return true;
+      path.pop();
     }
-    const [nc, nr, side] = pick(nb);
-    if (side === 'W') V[r]![c] = false;
-    if (side === 'E') V[r]![c + 1] = false;
-    if (side === 'N') Hz[r]![c] = false;
-    if (side === 'S') Hz[r + 1]![c] = false;
-    seen[nr]![nc] = true;
-    stack.push([nc, nr]);
+    return false;
+  };
+  if (!walk()) {
+    // fallback (never expected): a straight run west then a turn
+    path.length = 1;
+    for (let c = ENTRY.col - 1; c >= 0; c--) path.push({ c, r: ENTRY.row });
+  }
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1]!;
+    const b = path[i]!;
+    if (a.r === b.r) V[a.r]![Math.max(a.c, b.c)] = false;
+    else Hz[Math.max(a.r, b.r)]![a.c] = false;
   }
   V[ENTRY.row]![cols] = false; // the way in from the nursery
 
-  const openSides = (c: number, r: number) => {
+  const walls = (c: number, r: number) => {
     const s: Side[] = [];
-    if (!V[r]![c]) s.push('W');
-    if (!V[r]![c + 1]) s.push('E');
-    if (!Hz[r]![c]) s.push('N');
-    if (!Hz[r + 1]![c]) s.push('S');
+    if (V[r]![c]) s.push('W');
+    if (V[r]![c + 1]) s.push('E');
+    if (Hz[r]![c]) s.push('N');
+    if (Hz[r + 1]![c]) s.push('S');
     return s;
   };
-  const deadEnds: Array<{ c: number; r: number }> = [];
-  for (let r = 0; r < rows; r++)
-    for (let c = 0; c < cols; c++)
-      if (!(c === ENTRY.col && r === ENTRY.row) && openSides(c, r).length === 1)
-        deadEnds.push({ c, r });
-  const isDead = (c: number, r: number) =>
-    deadEnds.some((d) => d.c === c && d.r === r);
 
-  // knock through a few extra walls so the corridors loop back and confuse
-  for (let k = 0; k < 10; k++) {
-    const vertical = rnd() < 0.5;
-    const c = 1 + Math.floor(rnd() * (cols - 1));
-    const r = 1 + Math.floor(rnd() * (rows - 1));
-    if (vertical) {
-      const rr = r - 1;
-      if (V[rr]![c] && !isDead(c - 1, rr) && !isDead(c, rr)) V[rr]![c] = false;
-    } else {
-      const cc = c - 1;
-      if (Hz[r]![cc] && !isDead(cc, r - 1) && !isDead(cc, r))
-        Hz[r]![cc] = false;
-    }
-  }
-
-  // five letter doors at dead ends spread across the maze, the rest are misleading
-  const shuffled = [...deadEnds].sort(() => rnd() - 0.5);
-  const special: typeof deadEnds = [];
-  for (const d of shuffled) {
-    if (special.length >= 5) break;
-    if (special.every((s) => Math.abs(s.c - d.c) + Math.abs(s.r - d.r) >= 3))
-      special.push(d);
-  }
-  for (const d of shuffled)
-    if (special.length < 5 && !special.includes(d)) special.push(d);
-  const others = shuffled.filter((d) => !special.includes(d)).slice(0, 4);
-
+  // ten things left along the passage; five of them hide today's letters
   const word = dailyWord();
-  const letters = word.split('').sort(() => rnd() - 0.5);
-  const clues: Clue[] = (
-    [
-      'open',
-      'keyhole',
-      'whisper',
-      'scratch',
-      rnd() < 0.5 ? 'open' : 'keyhole',
-    ] as Clue[]
-  ).sort(() => rnd() - 0.5);
-  const ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-    .split('')
-    .filter((ch) => !word.includes(ch));
-
-  const doorFor = (d: { c: number; r: number }, id: number): MazeDoor => {
-    // the door sits in the wall facing the only way in
-    const open = openSides(d.c, d.r)[0] ?? 'E';
-    const side: Side =
-      open === 'W' ? 'E' : open === 'E' ? 'W' : open === 'N' ? 'S' : 'N';
-    const cc = cellCenter(d.c, d.r);
-    const off = cell / 2 - HALF_T - 0.01;
-    const pos =
-      side === 'N'
-        ? { x: cc.x, z: cc.z - off, rotY: 0 }
-        : side === 'S'
-          ? { x: cc.x, z: cc.z + off, rotY: Math.PI }
-          : side === 'W'
-            ? { x: cc.x - off, z: cc.z, rotY: Math.PI / 2 }
-            : { x: cc.x + off, z: cc.z, rotY: -Math.PI / 2 };
+  const N = 10;
+  const slots = Array.from({ length: N }, (_, k) =>
+    Math.round(1 + (k * (path.length - 2)) / (N - 1))
+  );
+  const hiding = new Set(shuffle(slots.map((_, k) => k)).slice(0, 5));
+  const letters = shuffle(word.split(''));
+  const kinds = shuffle(KINDS);
+  let li = 0;
+  const items: MazeItem[] = slots.map((pi, k) => {
+    const p = path[pi]!;
+    const w = walls(p.c, p.r);
+    const side = w[k % Math.max(1, w.length)] ?? 'N';
     return {
-      id,
-      col: d.c,
-      row: d.r,
-      side,
-      ...pos,
-      letter: null,
-      clue: null,
-      fake: null,
-      decoy: pick(ALPHA),
+      id: k,
+      kind: kinds[k % kinds.length]!,
+      col: p.c,
+      row: p.r,
+      ...againstWall(p.c, p.r, side, 0.38),
+      letter: hiding.has(k) ? (letters[li++] ?? null) : null,
     };
-  };
-  const doors: MazeDoor[] = [
-    ...special.map((d, i) => ({
-      ...doorFor(d, i),
-      letter: letters[i] ?? null,
-      clue: clues[i] ?? 'open',
-    })),
-    ...others.map((d, i) => ({
-      ...doorFor(d, 5 + i),
-      fake: (rnd() < 0.5 ? 'empty' : 'false') as 'empty' | 'false',
-    })),
-  ];
+  });
 
-  // a few guttering candles on the walls
+  // a candle sconce every other cell so the whole passage is lit
   const lamps: Lamp[] = [];
-  for (let k = 0; k < 60 && lamps.length < 10; k++) {
-    const c = Math.floor(rnd() * cols);
-    const r = Math.floor(rnd() * rows);
-    if (lamps.some((l) => cellOf(l.x, l.z).c === c && cellOf(l.x, l.z).r === r))
-      continue;
-    if (doors.some((d) => d.col === c && d.row === r)) continue;
-    const walls: Side[] = [];
-    if (V[r]![c]) walls.push('W');
-    if (V[r]![c + 1]) walls.push('E');
-    if (Hz[r]![c]) walls.push('N');
-    if (Hz[r + 1]![c]) walls.push('S');
-    if (!walls.length) continue;
-    const s = pick(walls);
-    const cc = cellCenter(c, r);
-    const off = cell / 2 - HALF_T - 0.02;
-    lamps.push(
-      s === 'N'
-        ? { x: cc.x, z: cc.z - off, rotY: 0 }
-        : s === 'S'
-          ? { x: cc.x, z: cc.z + off, rotY: Math.PI }
-          : s === 'W'
-            ? { x: cc.x - off, z: cc.z, rotY: Math.PI / 2 }
-            : { x: cc.x + off, z: cc.z, rotY: -Math.PI / 2 }
+  path.forEach((p, i) => {
+    if (i % 2 === 1) return;
+    const w = walls(p.c, p.r).filter(
+      (s) =>
+        !items.some(
+          (it) =>
+            it.col === p.c &&
+            it.row === p.r &&
+            againstWall(p.c, p.r, s, 0.38).rotY === it.rotY
+        )
     );
-  }
-  return { V, Hz, doors, lamps, word };
+    const s = w[i % Math.max(1, w.length)];
+    if (s) lamps.push(againstWall(p.c, p.r, s, 0.02));
+  });
+  return { V, Hz, items, lamps, word, path };
 };
 
 export type MazeData = ReturnType<typeof generate>;
@@ -260,6 +251,7 @@ export const mazeState = {
   revealed: false,
   /** letters found so far, in the order they were found */
   found: [] as string[],
+  /** ids of the items already searched */
   foundDoors: new Set<number>(),
   /** today's word has been entered into the chest's lock */
   solved: false,

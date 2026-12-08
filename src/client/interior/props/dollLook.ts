@@ -28,11 +28,21 @@ export const setDollLook = (root: THREE.Object3D, look: 'normal' | 'ghost' | 'si
       mat.emissiveIntensity = 0.35;
     } else if (look === 'peaceful') {
       mat.emissive.set('#ffd9a8');
-      mat.emissiveIntensity = 0.45;
+      // her face keeps its features: only a faint warmth on it
+      mat.emissiveIntensity = ud.slot === 'face' || ud.slot === 'lid' || ud.slot === 'smile' ? 0.02 : 0.16;
     } else {
       mat.emissiveIntensity = 0;
     }
-    if (ud.slot === 'face' && faceMap !== undefined) {
+    // her sculpted face: grey, black-eyed and bloodied — or calm, eyes closed, a faint smile
+    const peace = look === 'peaceful';
+    if (ud.slot === 'eye' || ud.slot === 'iris' || ud.slot === 'mouth') m.visible = !peace;
+    if (ud.slot === 'lid' || ud.slot === 'smile') m.visible = peace;
+    const cols = m.geometry.userData as { scary?: THREE.BufferAttribute; calm?: THREE.BufferAttribute };
+    if (ud.slot === 'face' && cols.scary && cols.calm) {
+      const want = peace ? cols.calm : cols.scary;
+      if (m.geometry.getAttribute('color') !== want) m.geometry.setAttribute('color', want);
+    }
+    if (ud.slot === 'face' && faceMap !== undefined && !cols.scary) {
       if (mat.map !== faceMap) {
         mat.map = faceMap;
         mat.needsUpdate = true;

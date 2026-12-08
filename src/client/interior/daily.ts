@@ -1,3 +1,5 @@
+import { WORD_POOL } from './words';
+
 // The daily challenge: one shared seed per UTC day, so every player on Reddit
 // gets the same word, maze, letter doors, clues and toy sequence.
 
@@ -47,15 +49,47 @@ export const dailyRng = (stream: string) => {
 };
 
 /**
- * Her words: real five-letter words (each with five different letters) from
- * her story: a lonely child, a telephone nobody answered, waiting by the window.
+ * The word that opens her chest. Every playthrough (every New Game / Play
+ * again) draws a fresh one at random from a large pool of real five-letter
+ * words; a word does not come back until the whole pool has been used.
  */
-export const WORDS = [
-  'ALONE', 'PHONE', 'CHILD', 'VOICE', 'HOPED', 'DIALS', 'RINGS', 'CRIED', 'TEARS', 'NIGHT',
-  'LIGHT', 'GHOST', 'DREAM', 'WAITS', 'HOUSE', 'HEART', 'MOURN', 'YEARN', 'LOVED', 'ANGEL',
-].filter((w) => w.length === 5 && new Set(w).size === 5);
+const RUN_WORD = () => `noge:runword:${runId()}`;
+const USED = 'noge:usedwords';
+
+const pickFreshWord = () => {
+  let used: string[] = [];
+  try {
+    used = JSON.parse(window.localStorage.getItem(USED) ?? '[]') as string[];
+  } catch {
+    used = [];
+  }
+  let left = WORD_POOL.filter((w) => !used.includes(w));
+  if (!left.length) {
+    used = [];
+    left = [...WORD_POOL];
+  }
+  const word = left[Math.floor(Math.random() * left.length)] ?? 'HAUNT';
+  try {
+    window.localStorage.setItem(USED, JSON.stringify([...used, word]));
+    window.localStorage.setItem(RUN_WORD(), word);
+  } catch {
+    /* storage unavailable: the word still holds for this page */
+  }
+  return word;
+};
+
+let memo: { run: number; word: string } | null = null;
 
 export const dailyWord = () => {
-  const r = dailyRng('word');
-  return WORDS[Math.floor(r() * WORDS.length)] ?? 'HAUNT';
+  const run = runId();
+  if (memo?.run === run) return memo.word;
+  let word: string | null;
+  try {
+    word = window.localStorage.getItem(RUN_WORD());
+  } catch {
+    word = null;
+  }
+  if (!word || !WORD_POOL.includes(word)) word = pickFreshWord();
+  memo = { run, word };
+  return word;
 };

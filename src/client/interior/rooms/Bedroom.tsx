@@ -12,53 +12,101 @@ import { setDollLook } from '../props/dollLook';
 import { M } from '../materials';
 import { BEDROOM, gates, HALL, HALL_DOOR, TRAIL } from '../layout';
 import { player } from '../playerState';
-import { input } from '../input';
 import { fx, say } from '../fx';
 import { bedroom, bedroomHook, doorState, roomLight, saveStoryDone, storyDone } from '../bedroomState';
+import { arrangement, canTest, phone, phoneHook, resetPhone, wrongWires } from '../phoneState';
 import { memoryDone } from '../memoryState';
 import { nurseryDone } from '../nurseryState';
+import { clock, stopClock } from '../run';
+import { playFlashback, stopFlashback } from '../flashback';
 import { LINES } from '../../audio/lines';
-import { playVoice, sayLines, startRinger, stopVoices, undertone } from '../../audio/voice';
-import { creak, footstep, longCreak, musicBox, releaseSting, staticBurst, whisper } from '../../audio/ambience';
+import { playVoice, preloadVoices, sayLines, startRinger, stopVoices, undertone } from '../../audio/voice';
+import {
+  connectClunk,
+  creak,
+  dialTone,
+  doorSlam,
+  failBuzz,
+  lineStatic,
+  lockClunk,
+  longCreak,
+  receiverLift,
+  releaseSting,
+  sparkCrackle,
+  staticBurst,
+  whisper,
+  wireClick,
+} from '../../audio/ambience';
 import { resolveChord } from '../../audio/toys';
 
 // Her bedroom, on the ground floor behind the double door in the hall.
-// The last part of the story: put the room back the way it was on the night
-// she waited, watch the memory, sit with her, and let her go.
+// THE LAST CONNECTION: the telephone she kept calling from was wired wrong.
+// Open it, put the four wires right (three tries), and answer when it rings.
 
 const R = BEDROOM;
+/** her little chair by the window, turned to face the door */
 const CHAIR_T = { x: -15.9, z: -10.2 };
-/** the chair faces the bedroom door */
 const TO_DOOR = Math.atan2(R.x1 - CHAIR_T.x, HALL_DOOR.z - CHAIR_T.z);
 const TABLE = { x: -15.55, z: -11.75, top: 0.62 };
-const RECEIVER_T = { x: CHAIR_T.x - Math.cos(TO_DOOR) * 0.5, z: CHAIR_T.z + Math.sin(TO_DOOR) * 0.5 };
-const CHAIR2 = { x: CHAIR_T.x + Math.cos(TO_DOOR) * 0.85, z: CHAIR_T.z - Math.sin(TO_DOOR) * 0.85 };
-const DOOR_IN = { x: R.x1 - 0.85, z: HALL_DOOR.z };
-const PHONE = { x: -12.5, z: -7.6, yaw: 0.6 };
+/** the telephone on her table, facing into the room (+x) */
+const PHONE = { x: -15.42, z: -11.82, yaw: Math.PI / 2 };
+const PHONE_AT: [number, number, number] = [PHONE.x, TABLE.top + 0.12, PHONE.z];
+/** where you kneel to work on it */
+const VIEW = { x: -14.72, z: -11.82 };
+/** where she stands when she shows herself, beside the telephone */
+const GIRL = { x: -15.62, z: -10.72 };
+const GIRL_HEAD: [number, number, number] = [GIRL.x, 1.05, GIRL.z];
+/** the repairman's note on the nightstand by the bed */
+const NOTE = { x: -16.48, y: 0.656, z: -7.9 };
 const WINDOW = { x: R.x0 + 0.03, z: -10.3 };
 
-type ObjId = 'chair' | 'photo' | 'receiver';
-type Hit = ObjId | 'phone' | 'window' | 'chair2';
-type Obj = { id: ObjId; x: number; y: number; z: number; yaw: number; held: boolean; glow: number; onTable: boolean };
-
-const NAMES: Record<Hit, string> = {
-  chair: 'the little chair',
-  photo: 'the photograph',
-  receiver: 'the telephone receiver',
-  phone: 'the telephone',
-  window: 'the window',
-  chair2: 'the empty chair',
-};
+type Hit = 'phone' | 'note';
 
 const smooth = (x: number) => {
   const t = THREE.MathUtils.clamp(x, 0, 1);
   return t * t * (3 - 2 * t);
 };
-const angDiff = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-const clampRoom = (x: number, z: number) => ({
-  x: THREE.MathUtils.clamp(x, R.x0 + 0.4, R.x1 - 0.4),
-  z: THREE.MathUtils.clamp(z, R.z0 + 0.4, R.z1 - 0.4),
-});
+
+/** The repairman's note, scrawled in pencil (the 3D prop; the HUD shows it legibly). */
+const noteTexture = () => {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 192;
+  const g = c.getContext('2d');
+  if (g) {
+    g.fillStyle = '#d8cdb0';
+    g.fillRect(0, 0, 256, 192);
+    g.fillStyle = 'rgba(120,90,50,0.25)';
+    for (let i = 0; i < 6; i++) g.fillRect(Math.random() * 256, Math.random() * 192, 40, 30);
+    g.strokeStyle = 'rgba(40,30,25,0.8)';
+    g.lineWidth = 2;
+    for (let y = 30; y < 180; y += 22) {
+      g.beginPath();
+      g.moveTo(18, y);
+      for (let x = 18; x < 230; x += 8) g.lineTo(x, y + Math.sin(x * 0.4 + y) * 3);
+      g.stroke();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+};
+
+/** A soft sparkle that says "look here". */
+const glintTexture = () => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  if (g) {
+    const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, 'rgba(255,244,220,1)');
+    grd.addColorStop(0.25, 'rgba(255,214,160,0.55)');
+    grd.addColorStop(1, 'rgba(255,190,120,0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 64, 64);
+  }
+  return new THREE.CanvasTexture(c);
+};
 
 /** Old damask wallpaper, faded and stained. */
 const damaskTexture = () => {
@@ -282,68 +330,81 @@ const makeSparks = () => {
 
 export const Bedroom = () => {
   const { camera, gl } = useThree();
-  const [photoTex, dollFaceTex] = useTexture(['/photo-girl.webp', '/doll-face.webp']);
+  const photoTex = useTexture('/photo-girl.webp');
   const paper = useMemo(() => new THREE.MeshStandardMaterial({ map: damaskTexture(), roughness: 0.92, color: '#b9ab94' }), []);
   const photoMat = useMemo(() => {
     if (photoTex) photoTex.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.MeshStandardMaterial({ map: photoTex ?? null, roughness: 0.6, emissive: '#ffd9a0', emissiveIntensity: 0 });
+    return new THREE.MeshStandardMaterial({ map: photoTex ?? null, roughness: 0.6 });
   }, [photoTex]);
+  const noteMat = useMemo(() => new THREE.MeshStandardMaterial({ map: noteTexture(), roughness: 0.95 }), []);
   const glowMat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#7fb6ff', transparent: true, opacity: 0, toneMapped: false }), []);
-  const chairRef = useRef<THREE.Group>(null);
-  const photoRef = useRef<THREE.Group>(null);
-  const receiverRef = useRef<THREE.Group>(null);
+  const lampMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#3a2a18', emissive: '#ffcf7a', emissiveIntensity: 0, roughness: 0.4 }), []);
   const phoneRef = useRef<THREE.Group>(null);
-  const phoneIntactRef = useRef<THREE.Group>(null);
-  const windowRef = useRef<THREE.Mesh>(null);
-  const chair2Ref = useRef<THREE.Group>(null);
-  const seatedRef = useRef<THREE.Group>(null);
-  const standingRef = useRef<THREE.Group>(null);
+  const receiverRef = useRef<THREE.Group>(null);
+  const noteRef = useRef<THREE.Group>(null);
+  const girlRef = useRef<THREE.Group>(null);
   const trailRef = useRef<THREE.Group>(null);
   const doorGlowRef = useRef<THREE.PointLight>(null);
   const warmRef = useRef<THREE.PointLight>(null);
   const moonRef = useRef<THREE.PointLight>(null);
-  const carRef = useRef<THREE.Mesh>(null);
+  const fillRef = useRef<THREE.PointLight>(null);
+  const phoneLightRef = useRef<THREE.PointLight>(null);
   const sparksRef = useRef<THREE.Points>(null);
+  const glintRefs = useRef<Array<THREE.Sprite | null>>([]);
 
   const ray = useMemo(() => new THREE.Raycaster(), []);
   const ndc = useMemo(() => new THREE.Vector2(), []);
   const sparkGeo = useMemo(() => makeSparks(), []);
-
-  const sparkMat = useMemo(() => new THREE.PointsMaterial({ color: '#ffe6b8', size: 0.035, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }), []);
+  const glintTex = useMemo(() => glintTexture(), []);
+  const sparkMat = useMemo(
+    () => new THREE.PointsMaterial({ color: '#ffe6b8', map: glintTex, size: 0.06, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }),
+    [glintTex]
+  );
+  const glintMats = useMemo(
+    () => [0, 1].map(() => new THREE.SpriteMaterial({ map: glintTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })),
+    [glintTex]
+  );
 
   const run = useRef({
-    objs: {
-      chair: { id: 'chair', x: -12.9, y: 0, z: -10.4, yaw: Math.PI, held: false, glow: 0, onTable: false },
-      photo: { id: 'photo', x: -11.5, y: 0, z: -6.7, yaw: 2.0, held: false, glow: 0, onTable: false },
-      receiver: { id: 'receiver', x: -14.0, y: 0.03, z: -11.7, yaw: 0.8, held: false, glow: 0, onTable: false },
-    } as Record<ObjId, Obj>,
-    held: null as ObjId | null,
-    relYaw: 0,
     hover: null as Hit | null,
-    inspected: new Set<Hit>(),
-    ok: { chair: false, facing: false, photo: false, receiver: false },
-    hintAt: 30,
-    lastHint: '',
     tap: null as { x: number; y: number } | null,
     want: [] as Array<'use' | 'rotate'>,
     t: 0,
     cue: 0,
     cueAt: 0,
+    cueAt2: 0,
+    /** her memories have finished playing */
+    fbDone: false,
     ringer: null as null | (() => void),
-    seatFrom: { x: 0, z: 0, yaw: 0 },
-    girlPos: { x: CHAIR_T.x, z: CHAIR_T.z, yaw: TO_DOOR },
+    line: null as null | { set: (v: number) => void; stop: () => void },
+    dial: null as null | (() => void),
+    from: { x: 0, z: 0 },
     flickerAt: 0,
-    carAt: -99,
-    introTimer: 0,
     flick: 1,
+    hintAt: 0,
+    hints: 0,
+    testAt: -1,
+    unbusyAt: -1,
+    lastWires: '',
+    introTimer: 0,
     ready: false,
     introSaid: false,
   });
 
-  const go = (phase: typeof bedroom.phase) => {
-    bedroom.phase = phase;
+  const go = (ph: typeof bedroom.phase) => {
+    bedroom.phase = ph;
     bedroom.t = 0;
     run.current.cue = 0;
+  };
+
+  const stopLine = () => {
+    const r = run.current;
+    r.ringer?.();
+    r.ringer = null;
+    r.line?.stop();
+    r.line = null;
+    r.dial?.();
+    r.dial = null;
   };
 
   // initial state from progress; inputs
@@ -356,9 +417,14 @@ export const Bedroom = () => {
     bedroom.ending = false;
     bedroom.prompt = '';
     bedroom.holding = '';
+    bedroom.reading = false;
+    bedroom.failed = false;
+    bedroom.banner = '';
+    resetPhone();
     doorState.bedroom = finished ? 1 : 0;
     doorState.front = finished ? 1 : 0;
     gates.bedroom = finished;
+    gates.bedroomShut = false;
     roomLight.trail = 0;
     roomLight.bedroom = 1;
     player.eyeDrop = 0;
@@ -373,8 +439,8 @@ export const Bedroom = () => {
       r.introTimer = h;
     }
     const onKey = (e: KeyboardEvent) => {
+      if (phone.open) return; // the wiring panel has its own keys
       if (e.key === 'e' || e.key === 'E') r.want.push('use');
-      if (e.key === 'r' || e.key === 'R') r.want.push('rotate');
     };
     let down: { x: number; y: number; t: number } | null = null;
     const onDown = (e: PointerEvent) => {
@@ -386,7 +452,7 @@ export const Bedroom = () => {
       const quick = performance.now() - down.t < 650;
       down = null;
       const el = e.target as HTMLElement | null;
-      if (el?.closest('button, .noge-panel, .noge-pause, .noge-lock, .noge-ending')) return;
+      if (el?.closest('button, .noge-panel, .noge-pause, .noge-lock, .noge-ending, .noge-wiring, .noge-note, .noge-fail')) return;
       if (moved > 9 || !quick) return;
       const rect = gl.domElement.getBoundingClientRect();
       r.tap = { x: ((e.clientX - rect.left) / rect.width) * 2 - 1, y: -((e.clientY - rect.top) / rect.height) * 2 + 1 };
@@ -395,17 +461,60 @@ export const Bedroom = () => {
     window.addEventListener('pointerdown', onDown);
     window.addEventListener('pointerup', onUp);
     bedroomHook.act = (a) => r.want.push(a);
-    if (window.location.hash.includes('probe')) Object.assign(window, { __bedroom: { bedroom, run: r, doorState, roomLight } });
+
+    // --- the wiring panel's buttons ---------------------------------------------
+    phoneHook.click = (spark) => {
+      wireClick();
+      if (spark) sparkCrackle(0.1);
+    };
+    phoneHook.test = () => {
+      if (!canTest() || bedroom.phase !== 'wiring') return;
+      phone.busy = true;
+      phone.version++;
+      r.testAt = r.t + 1.1;
+      wireClick(0.22);
+      creak(0.05);
+    };
+    phoneHook.stepBack = () => {
+      if (bedroom.phase !== 'wiring' || phone.busy || phone.result) return;
+      phone.open = false;
+      phone.version++;
+      player.locked = false;
+      player.look = null;
+      r.line?.set(0.012);
+      go('explore');
+    };
+    phoneHook.retry = () => {
+      if (bedroom.phase !== 'dead' || !bedroom.failed) return;
+      bedroom.failed = false;
+      resetPhone(true);
+      stopLine();
+      player.locked = false;
+      player.look = null;
+      undertone(0.22, 2);
+      go('explore');
+      r.hintAt = 6;
+    };
+    if (window.location.hash.includes('probe')) Object.assign(window, { __bedroom: { bedroom, run: r, doorState, roomLight, phone, phoneHook } });
     return () => {
       window.clearTimeout(r.introTimer);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
       bedroomHook.act = null;
+      phoneHook.test = phoneHook.stepBack = phoneHook.retry = phoneHook.click = null;
+      stopFlashback();
       r.ringer?.();
       r.ringer = null;
+      r.line?.stop();
+      r.line = null;
+      r.dial?.();
+      r.dial = null;
       r.ready = false;
+      phone.open = false;
       player.eyeDrop = 0;
+      player.locked = false;
+      player.look = null;
       bedroom.prompt = '';
       bedroom.holding = '';
     };
@@ -415,14 +524,10 @@ export const Bedroom = () => {
   const pick = (at: { x: number; y: number } | null): Hit | null => {
     ndc.set(at?.x ?? 0, at?.y ?? 0);
     ray.setFromCamera(ndc, camera);
-    ray.far = 2.9;
+    ray.far = 2.6;
     const list: THREE.Object3D[] = [];
-    const r = run.current;
-    for (const k of ['chair', 'photo', 'receiver', 'phone', 'window'] as const) {
-      const o = ({ chair: chairRef, photo: photoRef, receiver: receiverRef, phone: phoneRef, window: windowRef } as const)[k].current;
-      if (o && !(r.held === k)) list.push(o);
-    }
-    if (bedroom.phase === 'invite' && chair2Ref.current) list.push(chair2Ref.current);
+    if (phoneRef.current) list.push(phoneRef.current);
+    if (noteRef.current) list.push(noteRef.current);
     const hits = ray.intersectObjects(list, true);
     for (const h of hits) {
       let o: THREE.Object3D | null = h.object;
@@ -432,117 +537,52 @@ export const Bedroom = () => {
     return null;
   };
 
-  const inspect = (h: Hit) => {
-    const r = run.current;
-    r.inspected.add(h);
-    fx.memory = 1;
-    musicBox(523.3, 0.12);
-    window.setTimeout(() => musicBox(659.3, 0.1), 300);
-    if (h === 'photo') {
-      bedroom.photoUntil = performance.now() + ((LINES.b_photo?.dur ?? 3) + 1.6) * 1000;
-      sayLines(['b_photo']);
-    } else if (h === 'phone') {
-      staticBurst(0.6, 0.12);
-      sayLines(['b_call1', 'b_call2'], { gap: 1.3 });
-    } else if (h === 'chair') {
-      sayLines(['b_chair']);
-    } else if (h === 'window') {
-      sayLines(['b_window']);
-      r.carAt = r.t; // lights sweep past outside
-    }
-  };
+  const nearPhone = () => Math.hypot(player.x - PHONE.x, player.z - PHONE.z) < 1.7;
 
-  const tryPlace = () => {
+  const openPhone = () => {
     const r = run.current;
-    const id = r.held;
-    if (!id) return;
-    const o = r.objs[id];
-    o.held = false;
-    r.held = null;
-    o.onTable = false;
-    if (id === 'chair') {
-      const p = clampRoom(o.x, o.z);
-      o.x = p.x;
-      o.z = p.z;
-      o.y = 0;
-      if (Math.hypot(o.x - CHAIR_T.x, o.z - CHAIR_T.z) < 0.9) {
-        o.x = CHAIR_T.x;
-        o.z = CHAIR_T.z;
-      }
-      if (angDiff(o.yaw, TO_DOOR) < 0.6) o.yaw = TO_DOOR;
-    } else {
-      // set it down on the floor in front of you (or on the table / beside the chair)
-      const fx2 = player.x - Math.sin(player.yaw) * 0.85;
-      const fz2 = player.z - Math.cos(player.yaw) * 0.85;
-      const p = clampRoom(fx2, fz2);
-      o.x = p.x;
-      o.z = p.z;
-      o.y = id === 'receiver' ? 0.03 : 0;
-      if (id === 'photo' && Math.hypot(p.x - TABLE.x, p.z - TABLE.z) < 0.95) {
-        o.x = TABLE.x + 0.05;
-        o.z = TABLE.z + 0.02;
-        o.y = TABLE.top;
-        o.yaw = TO_DOOR;
-        o.onTable = true;
-      }
-      if (id === 'receiver' && Math.hypot(p.x - RECEIVER_T.x, p.z - RECEIVER_T.z) < 0.9) {
-        o.x = RECEIVER_T.x;
-        o.z = RECEIVER_T.z;
-        o.yaw = TO_DOOR + Math.PI / 2;
-      }
+    if (!phone.started) {
+      // her door swings shut behind you: no leaving until the line is made
+      phone.started = true;
+      doorState.bedroom = 0;
+      gates.bedroomShut = true;
+      window.setTimeout(() => doorSlam(), 500);
+      r.hintAt = 40;
     }
-    creak(0.05);
+    r.from = { x: player.x, z: player.z };
+    player.locked = true;
+    player.look = [PHONE.x, TABLE.top + 0.1, PHONE.z];
+    creak(0.06);
+    if (!r.line) r.line = lineStatic(0.035);
+    else r.line.set(0.035);
+    go('wiring');
   };
 
   const use = (target: Hit | null) => {
     const r = run.current;
     const ph = bedroom.phase;
-    if (ph === 'seated' || ph === 'release') return;
-    if (ph === 'free' && player.eyeDrop > 0.05) {
-      // stand up
-      r.cue = 99;
+    if (bedroom.reading) {
+      bedroom.reading = false;
+      player.locked = false;
+      creak(0.03);
       return;
     }
-    if (ph === 'invite') {
-      if (target === 'chair2') {
-        go('seated');
-        r.seatFrom = { x: player.x, z: player.z, yaw: player.yaw };
-        player.pinned = true;
-        creak(0.12);
+    if (ph === 'explore') {
+      if (target === 'note') {
+        bedroom.reading = true;
+        phone.noteRead = true;
+        phone.version++;
+        player.locked = true;
+        creak(0.03);
+        return;
       }
+      if (target === 'phone') openPhone();
       return;
     }
-    if (ph !== 'explore') return;
-    if (r.held) {
-      tryPlace();
-      return;
-    }
-    if (!target) return;
-    if (!r.inspected.has(target)) {
-      inspect(target);
-      return;
-    }
-    if (target === 'chair' || target === 'photo' || target === 'receiver') {
-      const o = r.objs[target];
-      o.held = true;
-      r.held = target;
-      r.relYaw = o.yaw - player.yaw;
-      creak(0.04);
-    }
-  };
-
-  const rotate = (target: Hit | null) => {
-    const r = run.current;
-    if (bedroom.phase !== 'explore') return;
-    if (r.held) {
-      r.relYaw += Math.PI / 4;
-      return;
-    }
-    if (target === 'chair') {
-      const o = r.objs.chair;
-      o.yaw += Math.PI / 4;
-      if (Math.hypot(o.x - CHAIR_T.x, o.z - CHAIR_T.z) < 0.15 && angDiff(o.yaw, TO_DOOR) < 0.45) o.yaw = TO_DOOR;
-      creak(0.04);
+    if (ph === 'connected' && r.cue >= 3 && !clock.over && (target === 'phone' || nearPhone())) {
+      // you answered her: the night's clock stops here
+      stopClock();
+      go('answer');
     }
   };
 
@@ -555,35 +595,47 @@ export const Bedroom = () => {
     const t = bedroom.t;
     const inRoom = player.y < 1.5 && player.x < R.x1 - 0.5;
     const nearDoor = player.y < 1.5 && Math.hypot(player.x - HALL.x0, player.z - HALL_DOOR.z) < 2.8;
-    const O = r.objs;
 
     // --- interaction input ---------------------------------------------------
-    const hover = bedroom.phase === 'explore' || bedroom.phase === 'invite' ? pick(null) : null;
-    r.hover = hover;
+    const ph0 = bedroom.phase;
+    const canPick = (ph0 === 'explore' || ph0 === 'connected') && !bedroom.reading && inRoom;
+    r.hover = canPick ? pick(null) : null;
+    if (canPick && !r.hover) {
+      // close to the telephone (or the note) and roughly facing it is enough
+      const facing = (x: number, z: number, reach: number) => {
+        const dx = x - player.x;
+        const dz = z - player.z;
+        const l = Math.hypot(dx, dz) || 1;
+        return l < reach && (-Math.sin(player.yaw) * dx - Math.cos(player.yaw) * dz) / l > 0.82;
+      };
+      if (facing(PHONE.x, PHONE.z, 1.7)) r.hover = 'phone';
+      else if (ph0 === 'explore' && facing(NOTE.x, NOTE.z, 1.4)) r.hover = 'note';
+    }
     if (r.tap) {
-      const tapped = pick(r.tap);
+      const tapped = canPick ? pick(r.tap) : null;
       r.tap = null;
-      if (tapped || r.held) r.want.push('use');
       if (tapped) r.hover = tapped;
+      if (tapped || bedroom.reading) r.want.push('use');
     }
     while (r.want.length) {
       const a = r.want.shift();
       if (a === 'use') use(r.hover);
-      else rotate(r.hover);
     }
 
     // --- story ---------------------------------------------------------------
+    const girl = girlRef.current;
     switch (bedroom.phase) {
       case 'locked':
         break;
       case 'calling': {
-        // the candles light one after another, down to her door; the phone rings behind it
+        // the candles light one after another, down to her door; her telephone rings behind it
         roomLight.trail = Math.min(1, roomLight.trail + dt * 0.25);
-        if (!r.ringer) r.ringer = startRinger([-12.6, 0.9, -8.6], 6);
+        if (!r.ringer) r.ringer = startRinger(PHONE_AT, 6);
         if (nearDoor && r.cue === 0) {
           r.cue = 1;
           r.cueAt = t;
           playVoice('b_here', { close: true });
+          preloadVoices(['c_tried', 'c_h_note', 'c_h_look', 'c_either', 'c_hello', 'c_broken', 'c_finally']);
         }
         if (r.cue === 1 && t > r.cueAt + 1.6) {
           r.cue = 2;
@@ -595,192 +647,261 @@ export const Bedroom = () => {
         break;
       }
       case 'open':
-        if (inRoom) {
+        if (inRoom) go('arrive');
+        break;
+      case 'arrive': {
+        // the telephone rings once more… crackles… and dies. She is there for a moment.
+        if (r.cue === 0 && t > 2.4) {
+          r.cue = 1;
+          r.ringer?.();
+          r.ringer = null;
+          staticBurst(1.6, 0.2);
+          undertone(0.18, 3);
+        }
+        if (r.cue === 1 && t > 4.2) {
+          r.cue = 2;
+          playVoice('c_tried', { from: GIRL_HEAD });
+          r.cueAt = t + (LINES.c_tried?.dur ?? 3.4);
+          whisper();
+        }
+        if (girl) {
+          const a = r.cue >= 2 ? smooth((t - 4.0) / 0.8) * (1 - smooth((t - r.cueAt - 0.4) / 1.2)) : 0;
+          girl.visible = a > 0.01;
+          girl.position.set(GIRL.x, 0, GIRL.z);
+          girl.rotation.y = Math.atan2(player.x - GIRL.x, player.z - GIRL.z);
+          setDollLook(girl, 'ghost', a * (Math.random() < 0.06 ? 0.4 : 1));
+        }
+        if (r.cue === 2 && t > r.cueAt + 1.8) {
           go('explore');
-          undertone(0.22, 3);
-          sayLines(['b_wait', 'b_thought', 'b_nobody'], { gap: [1.4, 1.5, 0.5], delay: 0.6 });
-          say('Look around her room. E or click: look / pick up / put down. R: turn.');
+          say('E — Inspect Telephone');
         }
         break;
+      }
       case 'explore': {
-        // the lamps sputter; hints when you are stuck
+        // the lamps sputter
         if (r.t > r.flickerAt) {
           r.flickerAt = r.t + 0.08 + Math.random() * (Math.random() < 0.1 ? 0.6 : 0.25);
-          r.flick = Math.random() < 0.12 ? 0.25 + Math.random() * 0.3 : 0.8 + Math.random() * 0.25;
+          r.flick = Math.random() < 0.08 ? 0.6 + Math.random() * 0.2 : 0.92 + Math.random() * 0.12;
         }
-        roomLight.bedroom += (r.flick - roomLight.bedroom) * Math.min(1, dt * 12);
-        if (inRoom && t > r.hintAt) {
-          r.hintAt = t + 26 + Math.random() * 10;
-          const options: string[] = [];
-          if (!r.ok.chair) options.push('b_h_window');
-          else if (!r.ok.facing) options.push('b_h_door');
-          if (!r.ok.photo) options.push('b_h_photo');
-          if (!r.ok.receiver) options.push(r.ok.chair ? 'b_h_phone' : 'b_h_sit');
-          const pickH = options.find((h) => h !== r.lastHint) ?? options[0];
-          if (pickH && r.inspected.size >= 2) {
-            r.lastHint = pickH;
-            playVoice(pickH, { from: [CHAIR_T.x, 1.2, CHAIR_T.z] });
+        roomLight.bedroom += (r.flick - roomLight.bedroom) * Math.min(1, dt * (roomLight.bedroom < 0.5 ? 1.2 : 12));
+        player.eyeDrop = Math.max(0, player.eyeDrop - dt * 0.8);
+        // her hints once you have opened the telephone
+        if (phone.started && inRoom && !bedroom.reading && r.hintAt > 0 && t > r.hintAt) {
+          r.hintAt = t + 34;
+          playVoice(phone.noteRead ? 'c_h_look' : 'c_h_note', { from: GIRL_HEAD, gain: 0.9 });
+        }
+        break;
+      }
+      case 'wiring': {
+        // kneel at the table and open the back of the telephone
+        const k = smooth(t / 1.0);
+        player.x = THREE.MathUtils.lerp(r.from.x, VIEW.x, k);
+        player.z = THREE.MathUtils.lerp(r.from.z, VIEW.z, k);
+        player.eyeDrop = 0.42 * k;
+        if (r.cue === 0 && t > 1.0) {
+          r.cue = 1;
+          phone.open = true;
+          phone.version++;
+          sparkCrackle(0.08);
+        }
+        // a test in progress
+        if (r.testAt > 0 && r.t > r.testAt) {
+          r.testAt = -1;
+          const wrong = wrongWires();
+          if (!wrong.length) {
+            phone.result = 'ok';
+            phone.busy = true;
+            phone.version++;
+            go('connected');
+            break;
           }
+          phone.attemptsLeft--;
+          phone.lastFailed = arrangement();
+          phone.wrong = wrong;
+          phone.wrongUntil = performance.now() + 1700;
+          phone.version++;
+          failBuzz(0.6, 0.15);
+          sparkCrackle(0.18);
+          r.line?.set(0.16);
+          window.setTimeout(() => r.line?.set(0.035), 900);
+          r.flick = 0.35;
+          roomLight.bedroom = 0.35;
+          if (phone.attemptsLeft <= 0) {
+            phone.result = 'dead';
+            go('dead');
+            break;
+          }
+          r.unbusyAt = r.t + 1.7;
+          if (phone.attemptsLeft === 1) whisper();
         }
-        const all = r.ok.chair && r.ok.facing && r.ok.photo && r.ok.receiver;
-        if (all && r.inspected.size >= 4 && !r.held) {
-          go('memory');
-          player.pinned = true;
+        if (r.unbusyAt > 0 && r.t > r.unbusyAt) {
+          r.unbusyAt = -1;
+          phone.busy = false;
+          phone.version++;
+        }
+        roomLight.bedroom += (1 - roomLight.bedroom) * Math.min(1, dt * 3);
+        break;
+      }
+      case 'dead': {
+        // the third wrong wiring: a loud buzz, the lights die, her door locks
+        if (r.cue === 0) {
+          r.cue = 1;
           stopVoices();
-          undertone(0, 1.5);
+          failBuzz(2.2, 0.36);
+          staticBurst(1.8, 0.32);
+          r.line?.set(0.2);
         }
-        break;
-      }
-      case 'memory': {
-        // the room as it was that night
-        roomLight.bedroom += (1.3 - roomLight.bedroom) * Math.min(1, dt * 1.5);
-        const warmK = smooth(t / 2) * (1 - smooth((t - 11) / 2));
-        if (warmRef.current) warmRef.current.intensity = warmK * 9;
-        if (phoneIntactRef.current) phoneIntactRef.current.visible = t > 1 && t < 5.5;
-        if (phoneRef.current) phoneRef.current.visible = !(t > 1 && t < 5.5);
-        const sil = seatedRef.current;
-        if (sil) {
-          const a = smooth((t - 1.6) / 1.4) * (1 - smooth((t - 10.6) / 1.6));
-          setDollLook(sil, 'silhouette', a);
-          const head = sil.getObjectByName('dollHead');
-          // head bowed; then she looks up at the door when the footsteps come
-          if (head) head.rotation.x = t < 6.4 ? 0.38 : THREE.MathUtils.lerp(0.38, -0.12, smooth((t - 6.4) / 0.8));
+        const flick = t < 1.3 ? (Math.random() < 0.5 ? 0.15 : 0.9) * (1 - t / 1.3) : 0;
+        roomLight.bedroom = flick;
+        if (t > 0.5 && phone.open) {
+          phone.open = false;
+          phone.version++;
+          player.look = null;
         }
-        if (r.cue === 0 && t > 4.4) {
-          r.cue = 1;
-          // footsteps in the hall, coming closer… and stopping at the door
-          [0, 620, 1220, 1800, 2360, 2900, 3420].forEach((ms, i) =>
-            window.setTimeout(() => {
-              footstep(false);
-              if (i > 3) footstep(false);
-            }, ms)
-          );
-        }
-        if (r.cue === 1 && t > 9.0) {
-          r.cue = 2; // nobody comes in
-        }
-        if (t > 12.4) {
-          go('confess');
-          r.girlPos = { x: CHAIR_T.x, z: CHAIR_T.z, yaw: TO_DOOR };
-        }
-        break;
-      }
-      case 'confess': {
-        roomLight.bedroom += (0.85 - roomLight.bedroom) * Math.min(1, dt * 2);
-        const g = seatedRef.current;
-        if (g) {
-          setDollLook(g, 'ghost', smooth(t / 1.6));
-          const head = g.getObjectByName('dollHead');
-          if (head) head.rotation.x = 0.25;
-        }
-        if (r.cue === 0 && t > 1.4) {
-          r.cue = 1;
-          const total = sayLines(['b_long', 'b_home', 'b_nobodycame'], { from: [CHAIR_T.x, 1.0, CHAIR_T.z], gap: [1.8, 1.8, 1.6] });
-          r.cueAt = t + total;
-        }
-        if (r.cue === 1 && t > r.cueAt) {
+        if (r.cue === 1 && t > 1.4) {
           r.cue = 2;
-          creak(0.15);
-          whisper();
-          r.cueAt = t;
+          r.line?.stop();
+          r.line = null;
+          undertone(0.5, 1);
         }
-        if (r.cue === 2) {
-          if (chair2Ref.current) chair2Ref.current.scale.y = smooth((t - r.cueAt) / 1.2);
-          // she looks up at you
-          const head = g?.getObjectByName('dollHead');
-          if (head) {
-            const yawTo = Math.atan2(player.x - CHAIR_T.x, player.z - CHAIR_T.z) - TO_DOOR;
-            head.rotation.y += (THREE.MathUtils.clamp(Math.atan2(Math.sin(yawTo), Math.cos(yawTo)), -1.2, 1.2) - head.rotation.y) * Math.min(1, dt * 2);
-            head.rotation.x += (-0.05 - head.rotation.x) * Math.min(1, dt * 2);
-          }
-          if (t > r.cueAt + 1.6) {
-            playVoice('b_withme', { from: [CHAIR_T.x, 1.0, CHAIR_T.z] });
-            go('invite');
-          }
+        if (r.cue === 2 && t > 1.9) {
+          r.cue = 3;
+          lockClunk();
+          doorState.bedroom = 0;
+          gates.bedroomShut = true;
+        }
+        if (r.cue === 3 && t > 2.8) {
+          r.cue = 4;
+          playVoice('c_either', { close: true, gain: 1.2 });
+        }
+        if (r.cue === 4 && t > 5.6) {
+          r.cue = 5;
+          bedroom.failed = true;
         }
         break;
       }
-      case 'invite':
-        break;
-      case 'seated': {
-        // sit down beside her
-        const k = smooth(t / 1.3);
-        const seatYaw = TO_DOOR + Math.PI;
-        player.x = THREE.MathUtils.lerp(r.seatFrom.x, CHAIR2.x, k);
-        player.z = THREE.MathUtils.lerp(r.seatFrom.z, CHAIR2.z, k);
-        player.eyeDrop = 0.6 * k;
-        if (t < 1.4) player.pitch += (-0.04 - player.pitch) * Math.min(1, dt * 3);
-        if (t < 1.3) {
-          let d = seatYaw + 0.35 - player.yaw;
-          d = Math.atan2(Math.sin(d), Math.cos(d));
-          player.yaw += d * Math.min(1, dt * 3);
-        }
-        if (r.cue === 0 && t > 2.2) {
+      case 'connected': {
+        // the line is made: a clunk, the lamp, the static melts into a dial tone… then it rings
+        if (r.cue === 0) {
           r.cue = 1;
-          const total = sayLines(['e_hear', 'e_staying', 'e_answered'], { from: [CHAIR_T.x, 1.0, CHAIR_T.z], gap: [1.9, 1.9, 1.4] });
-          r.cueAt = t + total;
+          connectClunk();
+          r.line?.set(0);
         }
-        if (r.cue === 1 && t > r.cueAt) go('release');
+        roomLight.bedroom += (1.05 - roomLight.bedroom) * Math.min(1, dt * 2);
+        if (r.cue === 1 && t > 1.0) {
+          r.cue = 2;
+          r.line?.stop();
+          r.line = null;
+          r.dial = dialTone();
+        }
+        if (r.cue === 2 && t > 4.2) {
+          r.cue = 3;
+          r.dial?.();
+          r.dial = null;
+          phone.open = false;
+          phone.version++;
+          player.locked = false;
+          player.look = null;
+          r.ringer = startRinger(PHONE_AT, 2.6, true);
+          undertone(0, 2);
+        }
+        if (r.cue >= 3) player.eyeDrop = Math.max(0, player.eyeDrop - dt * 0.8);
         break;
       }
-      case 'release': {
-        // she is free: the room brightens, the phone goes quiet, she stands and goes
-        roomLight.bedroom += (1.9 - roomLight.bedroom) * Math.min(1, dt * 0.6);
-        if (warmRef.current) warmRef.current.intensity = smooth(t / 4) * 14;
+      case 'answer': {
+        // you lift the receiver: her voice on the line — then she is there beside it
         if (r.cue === 0) {
           r.cue = 1;
           r.ringer?.();
           r.ringer = null;
-          releaseSting();
+          receiverLift();
+          player.locked = true;
+          player.look = [PHONE.x, TABLE.top + 0.25, PHONE.z];
+          r.from = { x: player.x, z: player.z };
+          const total = sayLines(['c_hello', 'c_broken'], { phone: true, gain: 1.35, gap: [1.7, 1.6], delay: 0.9 });
+          r.cueAt = total;
         }
-        const seated = seatedRef.current;
-        const standing = standingRef.current;
-        // peaceful
-        if (seated) setDollLook(seated, 'peaceful', 1 - smooth((t - 2.6) / 0.9), dollFaceTex ?? null);
-        if (standing) {
-          const a = t < 2.6 ? 0 : t < 13 ? smooth((t - 2.6) / 0.9) : 1 - smooth((t - r.cueAt) / 3.2);
-          setDollLook(standing, 'peaceful', a, dollFaceTex ?? null);
-          // walk to the doorway…
-          const w = smooth((t - 3.6) / 4.4);
-          const x = THREE.MathUtils.lerp(CHAIR_T.x + Math.sin(TO_DOOR) * 0.25, DOOR_IN.x, w);
-          const z = THREE.MathUtils.lerp(CHAIR_T.z + Math.cos(TO_DOOR) * 0.25, DOOR_IN.z, w);
-          standing.position.set(x, Math.sin(t * 3) * 0.015 + (t > r.cueAt && r.cueAt > 0 ? (t - r.cueAt) * 0.12 : 0), z);
-          // …and turn round one last time
-          const faceYou = Math.atan2(player.x - x, player.z - z);
-          const yaw = t < 8.2 ? TO_DOOR : THREE.MathUtils.lerp(TO_DOOR, faceYou, smooth((t - 8.2) / 1.1));
-          standing.rotation.y = yaw;
-          if (sparksRef.current) {
-            sparksRef.current.position.set(x, 0, z);
-            sparksRef.current.rotation.y += dt * 0.4;
-          }
+        const appear = smooth((t - 3.2) / 2.6);
+        if (girl) {
+          girl.visible = appear > 0.01;
+          girl.position.set(GIRL.x, 0, GIRL.z);
+          girl.rotation.y = Math.atan2(player.x - GIRL.x, player.z - GIRL.z);
+          setDollLook(girl, 'peaceful', appear);
+          const head = girl.getObjectByName('dollHead');
+          if (head) head.rotation.z = 0.12 * appear; // a gentle tilt of the head
         }
-        if (r.cue === 1 && t > 9.5) {
+        // the camera drifts towards her; cold light turns warm
+        if (t > 3.0) {
+          player.look = GIRL_HEAD;
+          const k = smooth((t - 3.0) / 5);
+          player.x = THREE.MathUtils.lerp(r.from.x, r.from.x + (GIRL.x - r.from.x) * 0.22, k);
+          player.z = THREE.MathUtils.lerp(r.from.z, r.from.z + (GIRL.z - r.from.z) * 0.22, k);
+          player.eyeDrop = Math.max(0, player.eyeDrop - dt * 0.3);
+        }
+        roomLight.bedroom += (1.25 - roomLight.bedroom) * Math.min(1, dt * 0.5);
+        if (warmRef.current) warmRef.current.intensity = smooth((t - 2) / 6) * 6;
+        // she asks if you want to know; then her memories play (the flashback cards)
+        if (r.cue === 1 && t > r.cueAt) {
           r.cue = 2;
-          const total = sayLines(['e_nomore', 'e_thanks'], { from: [DOOR_IN.x, 1.1, DOOR_IN.z], gap: [1.6, 0.8] });
-          r.cueAt = t + total;
+          playVoice('f_show', { from: GIRL_HEAD, gain: 1.1 });
+          r.cueAt2 = t + (LINES.f_show?.dur ?? 2.6) + 1.2;
         }
-        if (r.cue === 2 && t > r.cueAt) {
+        if (r.cue === 2 && t > r.cueAt2) {
           r.cue = 3;
-          resolveChord();
+          r.fbDone = false;
+          playFlashback(() => {
+            r.fbDone = true;
+          });
         }
-        sparkMat.opacity = r.cue >= 2 && r.cueAt > 0 && t > r.cueAt ? Math.max(0, 0.9 - (t - r.cueAt) * 0.25) : 0;
-        if (r.cue === 3 && t > r.cueAt + 4) {
+        // back in her room: the warm light, and the words she waited years to say
+        if (r.cue === 3 && r.fbDone) {
+          r.cue = 4;
+          fx.flash = 0.6;
+          const total = sayLines(['f_9a', 'f_9b', 'c_finally', 'f_thanks'], { from: GIRL_HEAD, gain: 1.15, gap: [1.0, 1.6, 1.4, 0.4], delay: 1.2 });
+          r.cueAt2 = t + total + 1.2;
+        }
+        if (r.cue === 4 && t > r.cueAt2) go('release');
+        break;
+      }
+      case 'release': {
+        // she smiles, and goes: motes of light, the warm room, the front door opening
+        if (r.cue === 0) {
+          r.cue = 1;
+          releaseSting();
+          window.setTimeout(() => resolveChord(), 900);
+        }
+        const fade = 1 - smooth((t - 1.8) / 4);
+        if (girl) {
+          girl.visible = fade > 0.01;
+          girl.position.set(GIRL.x, t > 1.8 ? (t - 1.8) * 0.08 : 0, GIRL.z);
+          setDollLook(girl, 'peaceful', fade);
+        }
+        if (sparksRef.current) {
+          sparksRef.current.position.set(GIRL.x, (t > 1.8 ? (t - 1.8) * 0.12 : 0), GIRL.z);
+          sparksRef.current.rotation.y += dt * 0.4;
+        }
+        sparkMat.opacity = t > 1.4 ? Math.max(0, 0.9 * smooth((t - 1.4) / 1) - Math.max(0, t - 6) * 0.3) : 0;
+        roomLight.bedroom += (1.35 - roomLight.bedroom) * Math.min(1, dt * 0.6);
+        if (warmRef.current) warmRef.current.intensity = 6 + smooth(t / 4) * 2;
+        bedroom.banner = t > 3.2 && t < 9.6 ? 'SHE WAS FINALLY HEARD.' : '';
+        if (t > 10) {
+          bedroom.banner = '';
           go('free');
           roomLight.trail = 0;
           doorState.front = 1;
+          doorState.bedroom = 1;
+          gates.bedroomShut = false;
+          gates.bedroom = true;
           longCreak();
           saveStoryDone();
-          say('She is gone. The front door stands open. (E: stand up)');
+          player.locked = false;
+          player.look = null;
+          say('The front door stands open.');
         }
         break;
       }
       case 'free': {
-        // stand up whenever you like, then walk out of the house
-        if (Math.abs(input.forward) + Math.abs(input.strafe) > 0.2 && player.eyeDrop > 0.05) r.cue = 99;
-        if (r.cue === 99 || player.eyeDrop <= 0.001) {
-          player.eyeDrop = Math.max(0, player.eyeDrop - dt * 0.6);
-          if (player.eyeDrop <= 0.001) player.pinned = false;
-        }
+        player.eyeDrop = Math.max(0, player.eyeDrop - dt * 0.6);
         if (player.y < 1.5 && player.z > HALL.z1 - 0.65 && Math.abs(player.x) < 1.1 && doorState.front > 0.5) {
           go('complete');
           player.pinned = true;
@@ -796,105 +917,93 @@ export const Bedroom = () => {
         break;
       }
     }
+    const ph = bedroom.phase;
+    if (girl && ph !== 'arrive' && ph !== 'answer' && ph !== 'release') girl.visible = false;
 
-    // --- objects ---------------------------------------------------------------
-    const fwdX = -Math.sin(player.yaw);
-    const fwdZ = -Math.cos(player.yaw);
-    for (const id of ['chair', 'photo', 'receiver'] as const) {
-      const o = O[id];
-      const g = ({ chair: chairRef, photo: photoRef, receiver: receiverRef } as const)[id].current;
-      if (o.held) {
-        if (id === 'chair') {
-          const p = clampRoom(player.x + fwdX * 1.05, player.z + fwdZ * 1.05);
-          o.x = p.x;
-          o.z = p.z;
-          o.y = 0.06;
-        } else {
-          o.x = camera.position.x + fwdX * 0.6;
-          o.z = camera.position.z + fwdZ * 0.6;
-          o.y = camera.position.y - 0.32;
-        }
-        o.yaw = player.yaw + r.relYaw;
-      }
-      if (g) {
-        g.position.set(o.x, o.y, o.z);
-        g.rotation.y = o.yaw;
-      }
-      o.glow = Math.max(0, o.glow - dt * 0.8);
+    // --- the telephone: its lamp, the receiver lifted ----------------------------
+    const lit = ph === 'connected' || ph === 'answer' || ph === 'release' || ph === 'free';
+    lampMat.emissiveIntensity += ((lit ? 2.2 : 0) - lampMat.emissiveIntensity) * Math.min(1, dt * 4);
+    if (phoneLightRef.current) phoneLightRef.current.intensity = lampMat.emissiveIntensity * 0.6;
+    if (receiverRef.current) {
+      const up = ph === 'answer' || ph === 'release' ? smooth(t / 0.5) : 0;
+      receiverRef.current.position.y = 0.17 + up * 0.16;
+      receiverRef.current.rotation.z = up * 0.5;
+      // it shivers on its cradle when it rings
+      receiverRef.current.position.x = ph === 'connected' && r.cue >= 3 ? Math.sin(r.t * 60) * 0.003 : 0;
     }
-    photoMat.emissiveIntensity = O.photo.glow * 0.6;
 
-    // the four right states, with a soft confirmation when one comes true
-    const chairOk = !O.chair.held && Math.hypot(O.chair.x - CHAIR_T.x, O.chair.z - CHAIR_T.z) < 0.15;
-    const facingOk = chairOk && angDiff(O.chair.yaw, TO_DOOR) < 0.6;
-    const photoOk = !O.photo.held && O.photo.onTable;
-    const receiverOk = !O.receiver.held && chairOk && Math.hypot(O.receiver.x - RECEIVER_T.x, O.receiver.z - RECEIVER_T.z) < 0.15;
-    const confirm = (was: boolean, now: boolean, id: ObjId, note: number) => {
-      if (!was && now && bedroom.phase === 'explore') {
-        O[id].glow = 1;
-        fx.memory = Math.max(fx.memory, 0.45);
-        musicBox(note, 0.13);
-      }
-    };
-    confirm(r.ok.chair, chairOk, 'chair', 523.3);
-    confirm(r.ok.facing, facingOk, 'chair', 659.3);
-    confirm(r.ok.photo, photoOk, 'photo', 784);
-    confirm(r.ok.receiver, receiverOk, 'receiver', 587.3);
-    r.ok = { chair: chairOk, facing: facingOk, photo: photoOk, receiver: receiverOk };
+    // --- what to do now: the checklist and sparkles --------------------------------
+    let title = '';
+    let goals: Array<{ text: string; done: boolean }> = [];
+    if (ph === 'explore' && !phone.started) {
+      title = 'Her telephone';
+      goals = [{ text: 'Inspect the telephone on her little table by the window (E)', done: false }];
+    } else if (ph === 'explore') {
+      const n = phone.attemptsLeft;
+      title = 'RESTORE THE CONNECTION';
+      goals = [
+        { text: 'Look around her room for anything about the wiring', done: phone.noteRead },
+        { text: `Return to the telephone (E): ${n === 1 ? 'one attempt' : n === 2 ? 'two attempts' : 'three attempts'} left`, done: false },
+      ];
+    } else if (ph === 'connected' && r.cue >= 3) {
+      title = 'The telephone is ringing';
+      goals = [{ text: 'Answer the telephone (E)', done: false }];
+    } else if (ph === 'free') {
+      title = 'She is free';
+      goals = [{ text: 'Walk out through the open front door in the hall', done: false }];
+    }
+    bedroom.goalTitle = title;
+    bedroom.goals = goals;
+    const spots: Array<[number, number, number, boolean]> = [
+      [PHONE.x, TABLE.top + 0.42, PHONE.z, (ph === 'explore' && !bedroom.reading) || (ph === 'connected' && r.cue >= 3)],
+      [NOTE.x, NOTE.y + 0.25, NOTE.z, ph === 'explore' && phone.started && !phone.noteRead],
+    ];
+    spots.forEach(([x, y, z, on], i) => {
+      const sp = glintRefs.current[i];
+      const m = glintMats[i]!;
+      if (sp) sp.position.set(x, y, z);
+      m.opacity = on ? 0.55 + Math.sin(r.t * 3 + i * 1.3) * 0.3 : Math.max(0, m.opacity - dt * 2);
+    });
 
     // --- prompt for the HUD ---------------------------------------------------
-    const ph = bedroom.phase;
     let prompt = '';
-    if (ph === 'explore') {
-      if (r.held) prompt = `E / click — put down ${NAMES[r.held]}   ·   R — turn it`;
-      else if (r.hover) {
-        const h = r.hover;
-        if (!r.inspected.has(h)) prompt = `E / click — look at ${NAMES[h]}`;
-        else if (h === 'chair') prompt = 'E / click — pick up the chair   ·   R — turn it';
-        else if (h === 'photo' || h === 'receiver') prompt = `E / click — pick up ${NAMES[h]}`;
-      }
-    } else if (ph === 'invite' && r.hover === 'chair2') prompt = 'Press E to sit';
-    else if (ph === 'free' && player.eyeDrop > 0.05) prompt = 'Press E to stand up';
+    if (bedroom.reading) prompt = 'E / click — put the note down';
+    else if (ph === 'explore' && r.hover === 'phone') prompt = phone.started ? 'E — Open the telephone' : 'E — Inspect Telephone';
+    else if (ph === 'explore' && r.hover === 'note') prompt = 'E — Read the note';
+    else if (ph === 'connected' && r.cue >= 3 && (r.hover === 'phone' || nearPhone())) prompt = 'E — Answer Telephone';
     bedroom.prompt = prompt;
-    bedroom.holding = ph === 'explore' && r.held ? r.held : ph === 'invite' && r.hover === 'chair2' ? 'sit' : ph === 'free' && player.eyeDrop > 0.05 ? 'stand' : r.hover && ph === 'explore' ? 'hover' : '';
+    bedroom.holding = bedroom.reading || (prompt && !phone.open) ? 'hover' : '';
+
+    // --- lights ---------------------------------------------------------------
+    if (fillRef.current) fillRef.current.intensity = inRoom || ph === 'explore' ? 9 * Math.min(1.2, roomLight.bedroom) : 0;
+    if (moonRef.current) {
+      const want = ph === 'dead' ? 0.8 : ph === 'answer' || ph === 'release' ? 1.4 : ph === 'free' ? 4 : 3;
+      moonRef.current.intensity += (want - moonRef.current.intensity) * Math.min(1, dt * 1.5);
+    }
+    if (warmRef.current && ph !== 'answer' && ph !== 'release' && ph !== 'free') warmRef.current.intensity = Math.max(0, warmRef.current.intensity - dt * 4);
 
     // --- the guiding candles, the cold light at her door -----------------------
     if (trailRef.current) {
-      const lit = Math.floor(roomLight.trail * TRAIL.length * 1.05);
+      const n = Math.floor(roomLight.trail * TRAIL.length * 1.05);
       trailRef.current.children.forEach((c, i) => {
-        c.visible = i < lit && (ph === 'calling' || ph === 'open');
+        c.visible = i < n && (ph === 'calling' || ph === 'open');
       });
     }
     if (ph !== 'calling' && ph !== 'open' && roomLight.trail > 0) roomLight.trail = Math.max(0, roomLight.trail - dt * 0.5);
     if (doorGlowRef.current) doorGlowRef.current.intensity = ph === 'calling' ? 2.4 + Math.sin(r.t * 2.1) * 0.8 : 0;
     glowMat.opacity = ph === 'calling' ? 0.55 + Math.sin(r.t * 2.1) * 0.25 : 0;
-
-    // headlights sweeping past the window (when you look outside)
-    if (carRef.current) {
-      const k = (r.t - r.carAt) / 2.6;
-      const on = r.inspected.has('window') && k > 0 && k < 1;
-      carRef.current.visible = on;
-      if (on) carRef.current.position.z = WINDOW.z - 1.2 + k * 2.4;
-    }
-    if (moonRef.current) moonRef.current.intensity = ph === 'release' || ph === 'free' ? 6 : 3;
-
-    // the girl: seated (memory, confession, the end) and standing (leaving)
-    const seated = seatedRef.current;
-    if (seated && ph !== 'memory' && ph !== 'confess' && ph !== 'invite' && ph !== 'seated' && ph !== 'release') seated.visible = false;
-    const standing = standingRef.current;
-    if (standing && ph !== 'release') standing.visible = false;
-    if (seated && (ph === 'invite' || ph === 'seated')) setDollLook(seated, 'ghost', 1);
-    if (chair2Ref.current) chair2Ref.current.visible = ph === 'confess' ? chair2Ref.current.scale.y > 0.01 : ph === 'invite' || ph === 'seated' || ph === 'release' || ph === 'free';
+    if (ph !== 'release') sparkMat.opacity = 0;
   });
 
   return (
     <group>
       <Room paper={paper} />
-      {/* her things */}
-      <group ref={chairRef} userData={{ hit: 'chair' }}>
+      {/* her little chair, still turned to face the door */}
+      <group position={[CHAIR_T.x, 0, CHAIR_T.z]} rotation={[0, TO_DOOR, 0]}>
         <ChairGeo />
       </group>
-      <group ref={photoRef} userData={{ hit: 'photo' }}>
+      {/* her photograph, propped on the table */}
+      <group position={[TABLE.x - 0.12, TABLE.top, TABLE.z + 0.16]} rotation={[0, Math.PI / 2 - 0.35, 0]}>
         <mesh position={[0, 0.14, 0]} rotation={[-0.18, 0, 0]} material={M.darkWood()}>
           <boxGeometry args={[0.24, 0.29, 0.025]} />
         </mesh>
@@ -905,41 +1014,60 @@ export const Bedroom = () => {
           <boxGeometry args={[0.03, 0.15, 0.01]} />
         </mesh>
       </group>
-      <group ref={receiverRef} userData={{ hit: 'receiver' }}>
-        <Receiver />
-      </group>
-      <group ref={phoneRef} position={[PHONE.x, 0, PHONE.z]} rotation={[0, PHONE.yaw, 0]} userData={{ hit: 'phone' }}>
-        <PhoneBase />
-      </group>
-      <group ref={phoneIntactRef} position={[PHONE.x, 0, PHONE.z]} rotation={[0, PHONE.yaw, 0]} visible={false}>
+      {/* the telephone */}
+      <group ref={phoneRef} position={[PHONE.x, TABLE.top, PHONE.z]} rotation={[0, PHONE.yaw, 0]} userData={{ hit: 'phone' }}>
         <PhoneBase intact />
-        <group position={[0, 0.17, -0.02]}>
+        <group ref={receiverRef} position={[0, 0.17, -0.02]}>
           <Receiver />
         </group>
+        {/* the line lamp */}
+        <mesh position={[0.08, 0.085, 0.131]} material={lampMat}>
+          <sphereGeometry args={[0.012, 10, 8]} />
+        </mesh>
+        {/* the wires hanging out of the open back */}
+        {(['#b3261e', '#2f7a3a', '#c9a227', '#2a55a8'] as const).map((c, i) => (
+          <mesh key={c} position={[-0.06 + i * 0.04, 0.03, -0.16]} rotation={[0.9 + i * 0.12, 0, 0.2 - i * 0.12]}>
+            <cylinderGeometry args={[0.005, 0.005, 0.12, 6]} />
+            <meshStandardMaterial color={c} roughness={0.6} />
+          </mesh>
+        ))}
+        {/* its back panel, unscrewed, lying beside it */}
+        <mesh position={[0.17, 0.006, -0.06]} rotation={[-Math.PI / 2, 0, 0.3]} material={M.chestLid()}>
+          <boxGeometry args={[0.18, 0.2, 0.01]} />
+        </mesh>
+        {/* a bigger invisible target so it is easy to aim at */}
+        <mesh position={[0, 0.12, 0]} visible={false}>
+          <boxGeometry args={[0.45, 0.35, 0.45]} />
+        </mesh>
       </group>
-      {/* an invisible target over the window glass, so it can be looked at */}
-      <mesh ref={windowRef} position={[WINDOW.x + 0.08, 1.75, WINDOW.z]} rotation={[0, Math.PI / 2, 0]} userData={{ hit: 'window' }} visible={false}>
-        <planeGeometry args={[1.3, 1.6]} />
-      </mesh>
-      {/* the lights outside that never stopped for her */}
-      <mesh ref={carRef} position={[WINDOW.x - 0.2, 1.4, WINDOW.z]} rotation={[0, Math.PI / 2, 0]} visible={false}>
-        <planeGeometry args={[0.6, 0.35]} />
-        <meshBasicMaterial color="#fff2c8" transparent opacity={0.85} toneMapped={false} />
-      </mesh>
-      {/* the second chair, beside hers */}
-      <group ref={chair2Ref} position={[CHAIR2.x, 0, CHAIR2.z]} rotation={[0, TO_DOOR, 0]} userData={{ hit: 'chair2' }} visible={false} scale={[1, 0, 1]}>
-        <ChairGeo big />
+      <pointLight ref={phoneLightRef} position={[PHONE.x + 0.25, TABLE.top + 0.2, PHONE.z]} color="#ffcf7a" distance={1.8} decay={1.6} intensity={0} />
+      {/* the repairman's note on the nightstand */}
+      <group ref={noteRef} position={[NOTE.x, NOTE.y, NOTE.z]} rotation={[0, 0.35, 0]} userData={{ hit: 'note' }}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} material={noteMat}>
+          <planeGeometry args={[0.16, 0.12]} />
+        </mesh>
+        <mesh position={[0, 0.06, 0]} visible={false}>
+          <boxGeometry args={[0.3, 0.16, 0.28]} />
+        </mesh>
       </group>
       {/* her */}
-      <group ref={seatedRef} position={[CHAIR_T.x, 0.02, CHAIR_T.z]} rotation={[0, TO_DOOR, 0]} visible={false}>
-        <NurseryDoll seated />
-      </group>
-      <group ref={standingRef} visible={false}>
+      <group ref={girlRef} visible={false}>
         <NurseryDoll />
       </group>
       <points ref={sparksRef} geometry={sparkGeo} material={sparkMat} />
-      {/* lights for the memory and the release, the moon through the window */}
-      <pointLight ref={warmRef} position={[-14.6, 2.2, -9.6]} color="#ffbe7a" distance={9} decay={1.4} intensity={0} />
+      {glintMats.map((m, i) => (
+        <sprite
+          key={i}
+          ref={(el) => {
+            glintRefs.current[i] = el;
+          }}
+          material={m}
+          scale={[0.45, 0.45, 1]}
+        />
+      ))}
+      {/* light: a soft overhead fill, the warmth at the end, the moon through the window */}
+      <pointLight ref={fillRef} position={[-13.6, 3.7, -8.6]} color="#ffd2a0" distance={13} decay={1.1} intensity={0} />
+      <pointLight ref={warmRef} position={[-14.2, 2.6, -10.2]} color="#ffbe7a" distance={9} decay={1.4} intensity={0} />
       <pointLight ref={moonRef} position={[R.x0 + 0.6, 2.2, WINDOW.z]} color="#8fb0d8" distance={7} decay={1.4} intensity={3} />
       {/* the trail of candles that leads you down to her door */}
       <group ref={trailRef}>

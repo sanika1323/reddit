@@ -5,6 +5,7 @@ import { CORRIDOR, DOLL_SPOT, H, NURSERY_START, PARLOR_DOOR, gates } from './lay
 import { player } from './playerState';
 import { game, nurseryDone, saveNurseryDone, say, ROUND_TIME } from './nurseryState';
 import { fx, startScare } from './fx';
+import { addCatch, clock, MAX_CATCHES, startClock, trap } from './run';
 import { NurseryDoll, HEAD_CY, NECK_Y } from './props/NurseryDoll';
 import { PanelDoor } from './props/Furniture';
 import { M } from './materials';
@@ -79,6 +80,8 @@ export const Nursery = () => {
     introEnd: 99,
     retry: false,
     reason: '' as 'move' | 'time' | '',
+    /** this catch was her last chance: she keeps you */
+    final: false,
     ready: false,
   });
   const col = useMemo(() => new THREE.Color(), []);
@@ -166,6 +169,8 @@ export const Nursery = () => {
     }
     game.timeLeft = ROUND_TIME;
     game.timer = true;
+    // the night's clock starts with her first game
+    startClock();
     r.redCount = 0;
     r.beat = 0;
     undertone(0.32, 2);
@@ -178,6 +183,7 @@ export const Nursery = () => {
     const r = run.current;
     r.reason = reason;
     game.catches++;
+    r.final = addCatch();
     stopVoices();
     silence();
     player.locked = true;
@@ -192,6 +198,11 @@ export const Nursery = () => {
     const dt = Math.min(rawDt, 0.05);
     const r = run.current;
     if (!r.ready) return;
+    if (clock.over && game.phase !== 'caught') {
+      // trapped in the dark: nothing moves in the passage any more
+      game.timer = false;
+      return;
+    }
     game.t += dt;
     const t = game.t;
     const inPassage = player.y > 2.2 && player.z < CORRIDOR.z1 && player.z > CORRIDOR.z0 - 0.5;
@@ -371,6 +382,16 @@ export const Nursery = () => {
         // 4) back to the start of the passage, still dark, nothing restarts yet
         if (r.cue === 3 && t > 4.2) {
           r.cue = 4;
+          if (r.final) {
+            // her last chance is gone: the dark keeps you
+            fx.fade = 1;
+            game.light = 0;
+            game.warm = 0;
+            game.dollVisible = false;
+            trap('caught');
+            go('done');
+            break;
+          }
           pinAtStart();
           resetGirl();
           game.light = 0;
@@ -378,7 +399,11 @@ export const Nursery = () => {
           r.atStart = 0;
           r.waitFor = rand(1.6, 3.2);
           r.warned = false;
-          say(r.reason === 'time' ? 'Too slow. She found you.' : 'She saw you move.');
+          const left = MAX_CATCHES - clock.catches;
+          say(
+            `${r.reason === 'time' ? 'Too slow. She found you.' : 'She saw you move.'} ` +
+              (left === 1 ? 'Once more, and you will never leave this house.' : `${left} chances left.`)
+          );
           go('await');
         }
         break;
@@ -530,11 +555,11 @@ export const Nursery = () => {
     const keyMix = Math.min(1, L);
     if (spot.current) {
       spot.current.color.copy(WARM).lerp(col, keyMix);
-      spot.current.intensity = game.dollVisible ? 14 * (1 - keyMix) + L * (34 + game.red * 26) : 0;
+      spot.current.intensity = game.dollVisible ? 6 * (1 - keyMix) + L * (11 + game.red * 8) : 0;
     }
     if (face.current) {
       face.current.color.copy(WARM).lerp(col, keyMix);
-      face.current.intensity = caught ? L * 3 : 0.9 * (1 - keyMix) + L * (0.6 + game.red * 1.8);
+      face.current.intensity = caught ? L * 1.6 : 0.5 * (1 - keyMix) + L * (0.3 + game.red * 0.8);
       face.current.position.set(g ? g.position.x : 0, H + 1.55, (g ? g.position.z : DOLL_SPOT.z) + (caught ? 0.5 : 1.0));
     }
     const glass = M.lanternGlass() as THREE.MeshStandardMaterial;

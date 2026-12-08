@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useTexture } from '@react-three/drei';
 import { gates, H, PLACE, standAt } from './layout';
 import { lockHook, maze, mazeState, saveWordSolved, wordSolved } from './maze';
 import { player } from './playerState';
+import { isAnagramOf } from './words';
 import { fx, say, startScare } from './fx';
+import { Toy3D } from './props/Toys3D';
+import { makeToyMats } from './props/toyKit';
 import { chest, NURSERY_CHEST_LID as LID_NAME, memory, memoryDone, MEMORY_CONFIG as CFG, saveMemoryDone, TOYS, type MemoryPhase } from './memoryState';
 import { clockwork, resolveChord, strayNote, toySound, type ToyId } from '../audio/toys';
 import { creak, doorSlam, whisper } from '../audio/ambience';
@@ -20,14 +22,13 @@ import { playVoice, sayLines, stopVoices, undertone, type VoiceId } from '../aud
 /** Chest-local resting spots of the toys inside the chest. */
 const INSIDE_X = [-0.45, -0.15, 0.17, 0.47];
 
-type ToySpec = { h: number; w: number; tex: string; nrm: string };
-const SPEC: Record<ToyId, ToySpec> = {
-  teddy: { h: 0.46, w: 0.46 * (406 / 512), tex: '/toy-teddy.webp', nrm: '/toy-teddy-n.webp' },
-  doll: { h: 0.6, w: 0.6 * (305 / 512), tex: '/toy-doll-body.webp', nrm: '/toy-doll-body-n.webp' },
-  horse: { h: 0.55, w: 0.55 * (508 / 505), tex: '/toy-horse.webp', nrm: '/toy-horse-n.webp' },
-  soldier: { h: 0.48, w: 0.48 * (230 / 512), tex: '/toy-soldier.webp', nrm: '/toy-soldier-n.webp' },
+/** Size of each toy (they are 3D models now: see props/Toys3D). */
+const SPEC: Record<ToyId, { h: number; w: number }> = {
+  teddy: { h: 0.46, w: 0.36 },
+  doll: { h: 0.6, w: 0.36 },
+  horse: { h: 0.55, w: 0.6 },
+  soldier: { h: 0.48, w: 0.26 },
 };
-const DOLL_HEAD_H = 0.6 * (159 / 512);
 
 type ToyRun = {
   id: ToyId;
@@ -55,53 +56,6 @@ const smooth = (x: number) => {
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const wrapNear = (a: number, ref: number) => ref + Math.atan2(Math.sin(a - ref), Math.cos(a - ref));
 
-/** Photo-relief material: the toy's own photograph, lit by the room through a normal map. */
-const useToyMaterial = (tex: string, nrm: string) => {
-  const [map, normal] = useTexture([tex, nrm]);
-  return useMemo(() => {
-    if (map) map.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.MeshStandardMaterial({
-      map: map ?? null,
-      normalMap: normal ?? null,
-      normalScale: new THREE.Vector2(1.2, 1.2),
-      alphaTest: 0.35,
-      side: THREE.DoubleSide,
-      roughness: 0.78,
-      emissive: new THREE.Color('#cfe6ff'),
-      emissiveMap: map ?? null,
-      emissiveIntensity: 0,
-    });
-  }, [map, normal]);
-};
-
-/** Alpha of a toy's photograph at a uv, so clicks pass through its transparent parts. */
-const alphaCache = new WeakMap<object, { w: number; h: number; d: Uint8ClampedArray } | null>();
-const alphaAt = (mesh: THREE.Object3D, uv: THREE.Vector2 | undefined) => {
-  const mat = (mesh as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-  const img = mat?.map?.image as CanvasImageSource | undefined;
-  if (!img || !uv) return 1;
-  let a = alphaCache.get(img);
-  if (a === undefined) {
-    try {
-      const w = (img as HTMLImageElement).width || 256;
-      const h = (img as HTMLImageElement).height || 256;
-      const c = document.createElement('canvas');
-      c.width = w;
-      c.height = h;
-      const g = c.getContext('2d');
-      g?.drawImage(img, 0, 0);
-      a = g ? { w, h, d: g.getImageData(0, 0, w, h).data } : null;
-    } catch {
-      a = null;
-    }
-    alphaCache.set(img, a);
-  }
-  if (!a) return 1;
-  const x = Math.min(a.w - 1, Math.max(0, Math.floor(uv.x * a.w)));
-  const y = Math.min(a.h - 1, Math.max(0, Math.floor((1 - uv.y) * a.h)));
-  return (a.d[(y * a.w + x) * 4 + 3] ?? 255) / 255;
-};
-
 const glowTexture = () => {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
@@ -119,24 +73,14 @@ const glowTexture = () => {
 
 const Toy = (p: { id: ToyId; glowMat: THREE.MeshBasicMaterial }) => {
   const s = SPEC[p.id];
-  const mat = useToyMaterial(s.tex, s.nrm);
-  const headMat = useToyMaterial('/toy-doll-head.webp', '/toy-doll-head-n.webp');
-  const geo = useMemo(() => new THREE.PlaneGeometry(s.w, s.h), [s]);
-  const headGeo = useMemo(() => {
-    const g = new THREE.PlaneGeometry(s.w, DOLL_HEAD_H);
-    g.translate(0, DOLL_HEAD_H / 2, 0.004);
-    return g;
-  }, [s]);
+  // each toy keeps its own materials, so it can light up on its own
+  const mats = useMemo(() => makeToyMats(p.id), [p.id]);
+  const ud = useMemo(() => ({ toy: p.id }), [p.id]);
   return (
-    <group name={`toy-${p.id}`} visible={false}>
+    <group name={`toy-${p.id}`} visible={false} userData={{ mats: Object.values(mats) }}>
       <group name="face">
-        <mesh name="pick" geometry={geo} material={mat} userData={{ toy: p.id }} />
-        {p.id === 'doll' ? (
-          <group name="dollHead" position={[0, s.h / 2 - DOLL_HEAD_H + 0.012, 0]}>
-            <mesh geometry={headGeo} material={headMat} userData={{ toy: p.id }} />
-          </group>
-        ) : null}
-        <mesh position={[0, 0, -0.03]} scale={[s.w * 2.3, s.h * 1.9, 1]} material={p.glowMat} renderOrder={2}>
+        <Toy3D kind={p.id} mats={mats} userData={ud} />
+        <mesh position={[0, 0, -0.18]} scale={[s.w * 2.3, s.h * 1.9, 1]} material={p.glowMat} renderOrder={2}>
           <planeGeometry args={[1, 1]} />
         </mesh>
       </group>
@@ -239,7 +183,7 @@ export const Memory = () => {
     mazeState.lockOpen = false;
     gates.maze = mazeState.revealed;
     lockHook.submit = (word: string) => {
-      if (word.toUpperCase() === maze.word) {
+      if (isAnagramOf(word, maze.word)) {
         saveWordSolved();
         chest.locked = false;
         mazeState.solved = true;
@@ -579,7 +523,7 @@ export const Memory = () => {
         if (c && memory.phase === 'WAITING_FOR_PLAYER' && now >= r.lockUntil && root.current) {
           ndc.set(c.x, c.y);
           ray.setFromCamera(ndc, camera);
-          const hits = ray.intersectObjects(root.current.children, true).filter((h) => h.object.userData.toy && alphaAt(h.object, h.uv) > 0.35);
+          const hits = ray.intersectObjects(root.current.children, true).filter((h) => h.object.userData.toy);
           const hit = hits[0];
           if (window.location.hash.includes('probe')) Object.assign(window, { __lastPick: { at: [c.x, c.y], hits: hits.map((h) => h.object.userData.toy as string), want: seq[memory.input] } });
           if (hit) {
@@ -794,12 +738,9 @@ export const Memory = () => {
         else toy.glow = Math.max(memory.phase === 'GAME_COMPLETED' && !r.dim ? 0.25 : 0, toy.glow - dt * 0.9);
       }
       const gl2 = frozen ? 0 : toy.glow;
-      const m = (g.getObjectByName('pick') as THREE.Mesh | undefined)?.material as THREE.MeshStandardMaterial | undefined;
-      if (m) m.emissiveIntensity = 0.22 + gl2 * 0.75;
+      for (const m of (g.userData.mats ?? []) as THREE.MeshStandardMaterial[]) m.emissiveIntensity = 0.05 + gl2 * 0.55;
       const head = g.getObjectByName('dollHead');
       if (head) {
-        const hm = (head.children[0] as THREE.Mesh | undefined)?.material as THREE.MeshStandardMaterial | undefined;
-        if (hm) hm.emissiveIntensity = 0.22 + gl2 * 0.75;
         if (!frozen) {
           r.dollTurnT = Math.max(0, r.dollTurnT - dt);
           const want = r.dollTurnT > 0 ? r.dollTurn : 0;
