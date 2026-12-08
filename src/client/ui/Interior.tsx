@@ -36,6 +36,8 @@ const TouchControls = () => {
       }
       input.strafe = dx / R;
       input.forward = -dy / R;
+      // the stick pushed right to its edge: run
+      input.run = Math.hypot(dx, dy) >= R * 0.97;
       setStick({ x: p.x, y: p.y, dx, dy });
     }
   };
@@ -45,6 +47,7 @@ const TouchControls = () => {
     if (p?.role === 'move') {
       input.strafe = 0;
       input.forward = 0;
+      input.run = false;
       setStick(null);
     }
   };
@@ -161,11 +164,11 @@ export const Interior = (props: {
           <p className="noge-hint-bar">
             {touch ? (
               <>
-                <b>Left thumb</b> to walk · <b>right thumb</b> to look
+                <b>Left thumb</b>: up/down to walk, sideways to turn (push to the edge to run) · <b>right thumb</b> to look
               </>
             ) : (
               <>
-                <b>W A S D</b> or <b>arrow keys</b> to walk · <b>drag</b> to look around
+                <b>W / S</b> to walk · <b>A / D</b> or <b>drag</b> to turn · <b>Shift</b> to run
               </>
             )}
           </p>

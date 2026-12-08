@@ -33,6 +33,12 @@ export type MazeItem = {
 
 export type Lamp = { x: number; z: number; rotY: number };
 
+/** Her toys left lying on the floor of the passage: step on one and the house takes you. */
+export type HazardKind = 'soldier' | 'doll' | 'teddy' | 'blocks';
+export type Hazard = { kind: HazardKind; x: number; z: number; rotY: number };
+/** How close (metres, player centre to toy) counts as stepping on it. */
+export const HAZARD_RADIUS = 0.3;
+
 const { x0, z0, cols, rows, cell } = MAZE;
 /** entrance cell: the east edge, level with the nursery's secret panel */
 export const ENTRY = { col: cols - 1, row: 4 };
@@ -192,7 +198,35 @@ const generate = () => {
     const s = w[i % Math.max(1, w.length)];
     if (s) lamps.push(againstWall(p.c, p.r, s, 0.02));
   });
-  return { V, Hz, items, lamps, word, path };
+  // toys strewn on the floor: on straight stretches with nothing else in them,
+  // pushed to one side so there is always a clear way past along the other
+  const hazards: Hazard[] = [];
+  const HK: HazardKind[] = ['soldier', 'doll', 'teddy', 'blocks'];
+  const free = path
+    .map((p, i) => ({ p, i }))
+    .filter(({ p, i }) => {
+      if (i < 2 || i > path.length - 2) return false;
+      if (items.some((it) => it.col === p.c && it.row === p.r)) return false;
+      const a = path[i - 1]!;
+      const b = path[i + 1]!;
+      return a.r === b.r || a.c === b.c; // straight through: no corner
+    });
+  shuffle(free)
+    .slice(0, 7)
+    .forEach(({ p, i }, k) => {
+      const a = path[i - 1]!;
+      const alongX = a.r === p.r;
+      const cc = cellCenter(p.c, p.r);
+      const side = (rnd() < 0.5 ? -1 : 1) * (0.42 + rnd() * 0.12);
+      const along = (rnd() - 0.5) * 0.7;
+      hazards.push({
+        kind: HK[k % HK.length]!,
+        x: cc.x + (alongX ? along : side),
+        z: cc.z + (alongX ? side : along),
+        rotY: rnd() * Math.PI * 2,
+      });
+    });
+  return { V, Hz, items, lamps, word, path, hazards };
 };
 
 export type MazeData = ReturnType<typeof generate>;

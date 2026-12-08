@@ -5,6 +5,7 @@ import { gates, H, PLACE, standAt } from './layout';
 import { lockHook, maze, mazeState, saveWordSolved, wordSolved } from './maze';
 import { player } from './playerState';
 import { isAnagramOf } from './words';
+import { clock, trap } from './run';
 import { fx, say, startScare } from './fx';
 import { Toy3D } from './props/Toys3D';
 import { makeToyMats } from './props/toyKit';
@@ -311,6 +312,7 @@ export const Memory = () => {
   useFrame((_, rawDt) => {
     const r = run.current;
     if (!r.ready) return;
+    if (clock.over) return; // trapped: the nursery is frozen behind the dark
     const dt = Math.min(rawDt, 0.05);
     const o = CFG.orbit;
     memory.t += dt;
@@ -498,13 +500,15 @@ export const Memory = () => {
           voice(v);
           r.whisperAt = t + rand(...CFG.whisperEvery);
         }
-        const c = click.current;
-        click.current = null;
+        // a click made during the short input lock is kept, not thrown away:
+        // otherwise a quick last click is lost and you have to click again
+        const c = now >= r.lockUntil ? click.current : null;
+        if (c) click.current = null;
         // dev probe: pick a toy by id (same validation path as a real click)
         const probe = (window as unknown as { __pickToy?: ToyId | undefined }).__pickToy;
         if (probe && memory.phase === 'WAITING_FOR_PLAYER' && now >= r.lockUntil) {
           (window as unknown as { __pickToy?: ToyId | undefined }).__pickToy = undefined;
-          r.lockUntil = now + 280;
+          r.lockUntil = now + 160;
           memory.phase = 'VALIDATING_INPUT';
           const toy = r.toys.find((x) => x.id === probe);
           if (toy) {
@@ -529,7 +533,7 @@ export const Memory = () => {
           if (hit) {
             const id = hit.object.userData.toy as ToyId;
             const toy = r.toys.find((x) => x.id === id);
-            r.lockUntil = now + 280;
+            r.lockUntil = now + 160;
             memory.phase = 'VALIDATING_INPUT';
             if (toy) {
               toy.glow = 1;
@@ -586,9 +590,10 @@ export const Memory = () => {
         if (t > 3.6) {
           memory.attempts--;
           if (memory.attempts <= 0) {
-            memory.attempts = CFG.attempts;
-            memory.round = 0;
-            say('She makes you start again.');
+            // three mistakes: she keeps you in her nursery
+            memory.showAttempts = false;
+            trap('toys');
+            break;
           }
           go('RETRY');
         }
@@ -662,6 +667,7 @@ export const Memory = () => {
 
     // a click only counts while she is waiting for your answer
     if (memory.phase !== 'WAITING_FOR_PLAYER' && memory.phase !== 'VALIDATING_INPUT') click.current = null;
+    if (memory.phase === 'GAME_COMPLETED' || memory.phase === 'ROUND_COMPLETED') memory.showAttempts = false;
 
     // --- toys ---------------------------------------------------------------
     const showToys = memory.phase !== 'IDLE' && memory.phase !== 'CHEST_OPENING';

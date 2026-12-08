@@ -6,6 +6,7 @@ import { Static } from '../props/Static';
 import { bx } from '../props/builders';
 import { Candle, TableLamp, WallCandelabra } from '../props/Lights';
 import { Toy3D } from '../props/Toys3D';
+import { MazeHazards } from './MazeHazards';
 import { TOY_HEIGHT } from '../props/toyKit';
 import { H, MAZE, PARLOR, SECRET } from '../layout';
 import { player } from '../playerState';
@@ -756,6 +757,7 @@ export const Maze = () => {
   return (
     <group ref={root} name="mazeRoot">
       <Static build={buildWalls} />
+      <MazeHazards />
       {/* handprints and drag marks on a few walls */}
       {maze.lamps.slice(0, 6).map((l, i) => (
         <mesh

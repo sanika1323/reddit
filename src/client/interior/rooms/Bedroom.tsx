@@ -17,7 +17,7 @@ import { bedroom, bedroomHook, doorState, roomLight, saveStoryDone, storyDone } 
 import { arrangement, canTest, phone, phoneHook, resetPhone, wrongWires } from '../phoneState';
 import { memoryDone } from '../memoryState';
 import { nurseryDone } from '../nurseryState';
-import { clock, stopClock } from '../run';
+import { clock, stopClock, trap } from '../run';
 import { playFlashback, stopFlashback } from '../flashback';
 import { LINES } from '../../audio/lines';
 import { playVoice, preloadVoices, sayLines, startRinger, stopVoices, undertone } from '../../audio/voice';
@@ -375,6 +375,8 @@ export const Bedroom = () => {
     cueAt2: 0,
     /** her memories have finished playing */
     fbDone: false,
+    /** the quiet before her room has begun */
+    hushed: false,
     ringer: null as null | (() => void),
     line: null as null | { set: (v: number) => void; stop: () => void },
     dial: null as null | (() => void),
@@ -628,9 +630,13 @@ export const Bedroom = () => {
       case 'locked':
         break;
       case 'calling': {
-        // the candles light one after another, down to her door; her telephone rings behind it
+        // the candles light one after another, down to her door. Her telephone is
+        // dead, so there is no ringing: only the quiet house and the cold under the door
         roomLight.trail = Math.min(1, roomLight.trail + dt * 0.25);
-        if (!r.ringer) r.ringer = startRinger(PHONE_AT, 6);
+        if (r.cue === 0 && t > 0.5 && !r.hushed) {
+          r.hushed = true;
+          undertone(0.12, 4);
+        }
         if (nearDoor && r.cue === 0) {
           r.cue = 1;
           r.cueAt = t;
@@ -650,12 +656,12 @@ export const Bedroom = () => {
         if (inRoom) go('arrive');
         break;
       case 'arrive': {
-        // the telephone rings once more… crackles… and dies. She is there for a moment.
+        // silence in her room: the telephone is dead. She is there for a moment.
         if (r.cue === 0 && t > 2.4) {
           r.cue = 1;
           r.ringer?.();
           r.ringer = null;
-          staticBurst(1.6, 0.2);
+          creak(0.05);
           undertone(0.18, 3);
         }
         if (r.cue === 1 && t > 4.2) {
@@ -743,7 +749,7 @@ export const Bedroom = () => {
         break;
       }
       case 'dead': {
-        // the third wrong wiring: a loud buzz, the lights die, her door locks
+        // the last wrong wiring: a loud buzz, the lights die, her door locks
         if (r.cue === 0) {
           r.cue = 1;
           stopVoices();
@@ -776,7 +782,8 @@ export const Bedroom = () => {
         }
         if (r.cue === 4 && t > 5.6) {
           r.cue = 5;
-          bedroom.failed = true;
+          // both attempts spent: the bedroom keeps you (game over)
+          trap('phone');
         }
         break;
       }

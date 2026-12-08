@@ -1323,18 +1323,18 @@ body,
 }
 
 /* ─────────── the night's clock (10 minutes, end to end) ─────────── */
-.noge-clock {
+.noge-runclock {
   position: absolute; top: 3.5vh; right: calc(3.5vw + 56px); height: 44px; z-index: 6;
   display: flex; align-items: center; gap: 10px; padding: 0 14px;
   border: 1px solid rgba(233, 226, 212, 0.22); border-radius: 22px; background: rgba(0, 0, 0, 0.45);
   font-family: var(--serif-display); color: rgba(240, 230, 210, 0.9); text-shadow: 0 1px 6px #000; pointer-events: none;
 }
-.noge-clock-time { font-size: 20px; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
-.noge-clock-strikes { display: flex; gap: 5px; }
-.noge-clock-strikes i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(240, 220, 190, 0.6); }
-.noge-clock-strikes i.is-used { background: #c8281c; border-color: #ff6a4f; box-shadow: 0 0 8px #e0301f; }
-.noge-clock.is-low { border-color: rgba(220, 60, 40, 0.7); }
-.noge-clock.is-low .noge-clock-time { color: #ff4a36; animation: noge-pulse 0.9s ease-in-out infinite; }
+.noge-runclock-time { font-size: 20px; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
+.noge-runclock-strikes { display: flex; gap: 5px; }
+.noge-runclock-strikes i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(240, 220, 190, 0.6); }
+.noge-runclock-strikes i.is-used { background: #c8281c; border-color: #ff6a4f; box-shadow: 0 0 8px #e0301f; }
+.noge-runclock.is-low { border-color: rgba(220, 60, 40, 0.7); }
+.noge-runclock.is-low .noge-runclock-time { color: #ff4a36; animation: noge-pulse 0.9s ease-in-out infinite; }
 
 /* ─────────── trapped in the dark (game over) ─────────── */
 .noge-trapped {
@@ -1451,3 +1451,44 @@ body,
 .noge-lb-time { font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
 .noge-lb-mine, .noge-lb-stats, .noge-lb-empty { margin: 8px 0 0; text-align: center; font-family: var(--serif-text); font-size: 14px; color: #a89a86; }
 .noge-ending { overflow-y: auto; }
+
+/* ─────────── trapped: her face in the dark, the restraints ─────────── */
+.noge-trapped .noge-trapped-girl {
+  position: absolute; left: 50%; top: 50%; width: min(70vh, 80vw); transform: translate(-50%, -50%);
+  margin: 0; opacity: 0; pointer-events: none; z-index: -1; filter: grayscale(0.4) contrast(1.15) brightness(0.8);
+  -webkit-mask-image: radial-gradient(ellipse 45% 50% at 50% 42%, #000 30%, transparent 75%);
+  mask-image: radial-gradient(ellipse 45% 50% at 50% 42%, #000 30%, transparent 75%);
+  animation: noge-trap-girl 7s ease-out 2.6s forwards !important;
+}
+@keyframes noge-trap-girl {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(1.15); }
+  6% { opacity: 0.75; }
+  8% { opacity: 0.05; }
+  11% { opacity: 0.8; }
+  30% { opacity: 0.55; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0.16; transform: translate(-50%, -50%) scale(0.96); }
+}
+.noge-restraints {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none;
+  opacity: 1 !important; animation: noge-restraints-fade 9s ease-in forwards !important;
+}
+.noge-restraints path {
+  fill: none; stroke: #1b0d0a; stroke-width: 1.4; stroke-linecap: round;
+  filter: drop-shadow(0 0 1.5px rgba(160, 20, 10, 0.85));
+  stroke-dasharray: 1; stroke-dashoffset: 1; animation: noge-restraint 1.3s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+@keyframes noge-restraint { to { stroke-dashoffset: 0; } }
+@keyframes noge-restraints-fade { 0%, 45% { opacity: 1; } 100% { opacity: 0.25; } }
+
+/* ─────────── victory numbers ─────────── */
+.noge-result-stats { display: flex; gap: clamp(14px, 4vw, 40px); justify-content: center; }
+.noge-result-stats div { display: grid; gap: 2px; text-align: center; }
+.noge-result-stats span { font-family: var(--serif-text); font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; color: #a89a86; }
+.noge-result-stats b { font-family: var(--serif-display); font-size: clamp(22px, 3vw, 34px); font-weight: 600; color: #f3e6cc; }
+.noge-rating.is-s { color: #ffd27a; text-shadow: 0 0 18px rgba(255, 200, 100, 0.6); }
+.noge-rating.is-a { color: #e9e1d2; }
+.noge-coins { color: #ffcf6a; text-shadow: 0 0 14px rgba(255, 190, 80, 0.45); }
+.noge-result-wallet, .noge-result-tip { margin: 0; font-family: var(--serif-text); font-size: 14px; color: #b3a590; }
+
+/* third person: she is in the middle of the screen, so no centre dot over her back */
+.noge-interior .noge-crosshair { display: none; }

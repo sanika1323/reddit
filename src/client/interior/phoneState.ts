@@ -24,7 +24,7 @@ export const TERMINAL_ROLE: Record<Terminal, string> = {
  */
 export const SOLUTION: Record<WireColor, Terminal> = { red: 'C', green: 'D', yellow: 'A', blue: 'B' };
 
-export const MAX_ATTEMPTS = 3;
+export const MAX_ATTEMPTS = 2;
 
 export const phone = {
   /** the wiring panel is on screen (its input is live only while this is true) */

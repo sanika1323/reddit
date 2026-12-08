@@ -23,6 +23,11 @@ export const setDollLook = (root: THREE.Object3D, look: 'normal' | 'ghost' | 'si
     mat.transparent = look !== 'normal' || alpha < 1;
     mat.opacity = (look === 'ghost' ? 0.72 : look === 'peaceful' ? 0.9 : 1) * alpha;
     mat.depthWrite = look === 'normal' && alpha >= 1;
+    if (ud.slot === 'photo') {
+      // the photographed face always blends softly at its edges
+      mat.transparent = true;
+      mat.depthWrite = alpha >= 1;
+    }
     if (look === 'ghost') {
       mat.emissive.set('#5d7c99');
       mat.emissiveIntensity = 0.35;
@@ -31,7 +36,8 @@ export const setDollLook = (root: THREE.Object3D, look: 'normal' | 'ghost' | 'si
       // her face keeps its features: only a faint warmth on it
       mat.emissiveIntensity = ud.slot === 'face' || ud.slot === 'lid' || ud.slot === 'smile' ? 0.02 : 0.16;
     } else {
-      mat.emissiveIntensity = 0;
+      // her photographed face keeps a faint pallor of its own in the dark
+      mat.emissiveIntensity = ud.slot === 'photo' ? 0.12 : 0;
     }
     // her sculpted face: grey, black-eyed and bloodied — or calm, eyes closed, a faint smile
     const peace = look === 'peaceful';

@@ -202,3 +202,44 @@ export const gownTexture = () => {
   gownTex.colorSpace = THREE.SRGBColorSpace;
   return gownTex;
 };
+
+let crackTex: THREE.Texture | null = null;
+/**
+ * Porcelain skin: cold, bloodless white with fine dark cracks, like the
+ * reference portrait of her (the cracks branch and thin out as they go).
+ */
+export const crackedSkinTexture = () => {
+  if (crackTex) return crackTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const g = c.getContext('2d');
+  if (g) {
+    g.fillStyle = '#e4e6e8';
+    g.fillRect(0, 0, 512, 512);
+    // faint blotches: grey-blue bruising under the surface
+    for (let i = 0; i < 40; i++) {
+      g.fillStyle = `rgba(150,160,175,${0.04 + Math.random() * 0.06})`;
+      g.beginPath();
+      g.arc(Math.random() * 512, Math.random() * 512, 10 + Math.random() * 40, 0, Math.PI * 2);
+      g.fill();
+    }
+    const crack = (x: number, y: number, a: number, len: number, w: number, depth: number) => {
+      g.strokeStyle = `rgba(40,36,38,${0.35 + w * 0.25})`;
+      g.lineWidth = w;
+      g.beginPath();
+      g.moveTo(x, y);
+      for (let i = 0; i < len; i++) {
+        a += (Math.random() - 0.5) * 0.9;
+        x += Math.cos(a) * 6;
+        y += Math.sin(a) * 6;
+        g.lineTo(x, y);
+        if (depth > 0 && Math.random() < 0.12) crack(x, y, a + (Math.random() < 0.5 ? 0.9 : -0.9), Math.floor(len / 2), w * 0.6, depth - 1);
+      }
+      g.stroke();
+    };
+    for (let i = 0; i < 9; i++) crack(Math.random() * 512, Math.random() * 512, Math.random() * Math.PI * 2, 10 + Math.floor(Math.random() * 14), 1.6, 2);
+  }
+  crackTex = new THREE.CanvasTexture(c);
+  crackTex.colorSpace = THREE.SRGBColorSpace;
+  return crackTex;
+};

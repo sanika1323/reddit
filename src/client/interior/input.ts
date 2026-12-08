@@ -9,6 +9,8 @@ export const input = {
   lookDY: 0,
   sensitivity: 0.5,
   enabled: true,
+  /** Shift held (or the touch stick pushed to its edge): run */
+  run: false,
   /** distance walked — drives onboarding hints */
   walked: 0,
 };
@@ -22,9 +24,10 @@ const recompute = () => {
   input.forward = f;
   input.strafe = s;
   input.turn = t;
+  input.run = keys.has('ShiftLeft') || keys.has('ShiftRight');
 };
 
-const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 
 /** Keyboard + mouse-drag look. Returns a cleanup function. */
 export const attachDesktopInput = (surface: HTMLElement) => {

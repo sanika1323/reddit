@@ -1,6 +1,6 @@
 {
   "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
-  "name": "no-one-gets-out",
+  "name": "noone-gets-out",
   "post": {
     "dir": "dist/client",
     "entrypoints": {
@@ -46,6 +46,6 @@
     "build": "vite build"
   },
   "dev": {
-    "subreddit": "no_one_gets_out_dev"
+    "subreddit": "no_one_gets_out_v_dev"
   }
 }

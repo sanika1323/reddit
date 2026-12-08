@@ -25,6 +25,8 @@ import { refreshToySequence } from './memoryState';
 import { GirlScare } from './props/GirlScare';
 import { game } from './nurseryState';
 import { Player } from './Player';
+import { Heroine } from './Heroine';
+import { Haunter } from './Haunter';
 import { player } from './playerState';
 import { LightPool } from './props/Lights';
 import { ihaunt } from './haunt';
@@ -226,6 +228,8 @@ export const InteriorScene = (props: InteriorSceneProps) => {
       </Suspense>
       <Culling hall={hallRef} parlor={parlorRef} maze={mazeRef} />
       <Player onStep={props.onStep} onZone={props.onZone} />
+      <Heroine />
+      {props.paused ? null : <Haunter />}
       {props.paused ? null : <Director onEvent={props.onEvent} />}
       <EffectComposer multisampling={0} enableNormalPass={false}>
         <Bloom mipmapBlur intensity={1.25} luminanceThreshold={0.62} luminanceSmoothing={0.22} radius={0.72} />

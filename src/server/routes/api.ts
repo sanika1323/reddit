@@ -17,20 +17,29 @@ const BEST = 'lb:best';
 const START = (user: string) => `run:start:${user}`;
 const ESCAPED = 'stats:escaped';
 const TRAPPED = 'stats:trapped';
+const WALLET = (user: string) => `coins:${user}`;
+
+/** Coins for an escape (keep in step with coinsFor in src/client/interior/run.ts). */
+const coinsFor = (seconds: number) => 100 + Math.round(((Math.max(0, TIME_LIMIT - seconds) / TIME_LIMIT) * 900) / 10) * 10;
+const ratingFor = (seconds: number) => (seconds < 240 ? 'S' : seconds < 360 ? 'A' : seconds < 480 ? 'B' : 'C');
 
 const num = (v: string | undefined) => (v ? Number(v) || 0 : 0);
 
-const leaderboard = async (user: string | undefined, recorded: number | null): Promise<LeaderboardResponse> => {
+const leaderboard = async (user: string | undefined, recorded: number | null, coins = 0): Promise<LeaderboardResponse> => {
   const [rows, escaped, trapped] = await Promise.all([redis.zRange(BEST, 0, 9), redis.get(ESCAPED), redis.get(TRAPPED)]);
   let me: LeaderboardResponse['me'] = null;
   if (user) {
     const [rank, score] = await Promise.all([redis.zRank(BEST, user), redis.zScore(BEST, user)]);
     if (rank !== undefined && score !== undefined) me = { rank: rank + 1, seconds: score };
   }
+  const wallet = user ? num(await redis.get(WALLET(user))) : 0;
   return {
     top: rows.map((r) => ({ name: r.member, seconds: r.score })),
     me,
     recorded,
+    coins,
+    wallet,
+    rating: recorded !== null ? ratingFor(recorded) : '',
     escaped: num(escaped),
     trapped: num(trapped),
   };
@@ -62,6 +71,7 @@ api.post('/run/finish', async (c) => {
   const body = await c.req.json<{ seconds?: number }>().catch(() => ({ seconds: 0 }));
   const seconds = Math.round((Number(body.seconds) || 0) * 10) / 10;
   let recorded: number | null = null;
+  let coins = 0;
   if (user && seconds >= MIN_SECONDS && seconds <= TIME_LIMIT + 5) {
     const started = num(await redis.get(START(user)));
     // the run must have been started, and can't have taken less time than has really passed
@@ -71,10 +81,13 @@ api.post('/run/finish', async (c) => {
       if (best === undefined || seconds < best) await redis.zAdd(BEST, { member: user, score: seconds });
       await redis.del(START(user));
       await redis.incrBy(ESCAPED, 1);
+      // only a real escape earns coins
+      coins = coinsFor(seconds);
+      await redis.incrBy(WALLET(user), coins);
       recorded = seconds;
     }
   }
-  return c.json<LeaderboardResponse>(await leaderboard(user, recorded));
+  return c.json<LeaderboardResponse>(await leaderboard(user, recorded, coins));
 });
 
 /** Trapped in the dark: count it. */

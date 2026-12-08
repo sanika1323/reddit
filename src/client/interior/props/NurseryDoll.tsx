@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { GeoBuilder } from '../../landing/builder';
-import { buildFace, gownTexture, hairTexture, hairEnds } from './girlParts';
+import { buildFace, crackedSkinTexture, gownTexture, hairTexture, hairEnds } from './girlParts';
 
 // Her: a pale girl in a white nightgown, long black hair hanging round her
 // face, a rag doll dangling from one hand. Everything is modelled in 3D; the
@@ -166,6 +166,8 @@ const buildHead = () => {
     const ex = sx * 0.029;
     b.add('eye', new THREE.SphereGeometry(0.0112, 16, 12), [ex, HEAD_CY + 0.011, 0.07], [0, 0, 0], [1.15, 0.85, 1]);
     b.add('iris', new THREE.SphereGeometry(0.0058, 12, 10), [ex, HEAD_CY + 0.0118, 0.0806], [0, 0, 0], [1, 1, 0.45]);
+    // a small dark pupil in the pale iris
+    b.add('mouth', new THREE.SphereGeometry(0.0024, 10, 8), [ex, HEAD_CY + 0.0118, 0.0822], [0, 0, 0], [1, 1, 0.4]);
     // closed lids (only shown when she is at peace)
     b.add('lid', new THREE.SphereGeometry(0.0136, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), [ex, HEAD_CY + 0.011, 0.0715], [Math.PI / 2 - 0.15, 0, 0], [1, 1, 0.92]);
   }
@@ -245,26 +247,69 @@ const buildSeatedLegs = () => {
   return b.build();
 };
 
+// --- her face, from the reference portrait --------------------------------
+// A curved mask just in front of the sculpted face, carrying the photograph of
+// her face (soft oval edges blend into the head and hair). It sits outside the
+// sculpted eyes and mouth, so it covers them wherever she appears.
+const PHOTO_R = 0.112;
+/** face width / height on the head (metres) and where the chin sits below the head centre */
+const PHOTO_W = 0.15;
+const PHOTO_H = 0.185;
+const PHOTO_BOTTOM = -0.1;
+const buildPhotoFace = () => {
+  const g = new THREE.SphereGeometry(PHOTO_R, 40, 32, Math.PI / 2 - 0.95, 1.9, 0.5, 1.95);
+  const pos = g.getAttribute('position');
+  const uv = g.getAttribute('uv');
+  for (let i = 0; i < pos.count; i++) {
+    // project the photo straight onto the front of the head
+    uv.setXY(i, 0.5 + pos.getX(i) / PHOTO_W, (pos.getY(i) - PHOTO_BOTTOM) / PHOTO_H);
+  }
+  uv.needsUpdate = true;
+  return g;
+};
+let photoTex: THREE.Texture | null = null;
+const photoFaceTexture = () => {
+  if (photoTex) return photoTex;
+  photoTex = new THREE.TextureLoader().load('/girl-face.webp');
+  photoTex.colorSpace = THREE.SRGBColorSpace;
+  photoTex.wrapS = photoTex.wrapT = THREE.ClampToEdgeWrapping;
+  photoTex.anisotropy = 4;
+  return photoTex;
+};
+
 export const NurseryDoll = (props: { seated?: boolean } = {}) => {
   const mats = useMemo(() => {
     const hairMap = hairTexture();
     const m: Record<Slot, THREE.MeshStandardMaterial> = {
-      skin: new THREE.MeshStandardMaterial({ color: '#aaa49e', roughness: 0.62 }),
-      hair: new THREE.MeshStandardMaterial({ map: hairMap, color: '#9a9a9a', roughness: 0.62, side: THREE.DoubleSide }),
-      hairEnd: new THREE.MeshStandardMaterial({ map: hairMap, alphaMap: hairEnds(), alphaTest: 0.45, color: '#9a9a9a', roughness: 0.62, side: THREE.DoubleSide }),
-      lace: new THREE.MeshStandardMaterial({ color: '#aba79f', roughness: 0.9, side: THREE.DoubleSide }),
-      dress: new THREE.MeshStandardMaterial({ map: gownTexture(), color: '#bdb9b1', roughness: 0.95, side: THREE.DoubleSide }),
-      boot: new THREE.MeshStandardMaterial({ color: '#8a7a6c', roughness: 0.85 }),
-      ribbon: new THREE.MeshStandardMaterial({ color: '#8f7d62', roughness: 0.95 }),
-      eye: new THREE.MeshStandardMaterial({ color: '#a8a29a', roughness: 0.2 }),
-      iris: new THREE.MeshStandardMaterial({ color: '#0a0706', roughness: 0.1 }),
+      skin: new THREE.MeshStandardMaterial({ map: crackedSkinTexture(), color: '#d4d8dc', roughness: 0.55 }),
+      hair: new THREE.MeshStandardMaterial({ map: hairMap, color: '#6a6a6c', roughness: 0.62, side: THREE.DoubleSide }),
+      hairEnd: new THREE.MeshStandardMaterial({ map: hairMap, alphaMap: hairEnds(), alphaTest: 0.45, color: '#6a6a6c', roughness: 0.62, side: THREE.DoubleSide }),
+      lace: new THREE.MeshStandardMaterial({ color: '#e2dfd8', roughness: 0.9, side: THREE.DoubleSide }),
+      dress: new THREE.MeshStandardMaterial({ map: gownTexture(), color: '#f0ede6', roughness: 0.95, side: THREE.DoubleSide }),
+      boot: new THREE.MeshStandardMaterial({ color: '#cfcac2', roughness: 0.85 }),
+      ribbon: new THREE.MeshStandardMaterial({ color: '#d8d3ca', roughness: 0.95 }),
+      eye: new THREE.MeshStandardMaterial({ color: '#cfc9bd', roughness: 0.2 }),
+      iris: new THREE.MeshStandardMaterial({ color: '#c8b994', emissive: '#3a3020', emissiveIntensity: 0.35, roughness: 0.1 }),
       mouth: new THREE.MeshStandardMaterial({ color: '#120304', roughness: 0.4 }),
-      lid: new THREE.MeshStandardMaterial({ color: '#9c8579', roughness: 0.6 }),
-      smile: new THREE.MeshStandardMaterial({ color: '#6e3a36', roughness: 0.6 }),
+      lid: new THREE.MeshStandardMaterial({ color: '#b9b4b4', roughness: 0.6 }),
+      smile: new THREE.MeshStandardMaterial({ color: '#8c7a78', roughness: 0.6 }),
     };
     return m;
   }, []);
   const face = useMemo(() => buildFace(HEAD_R), []);
+  const photoFace = useMemo(() => buildPhotoFace(), []);
+  const photoMat = useMemo(() => {
+    const map = photoFaceTexture();
+    return new THREE.MeshStandardMaterial({
+      map,
+      emissiveMap: map,
+      emissive: '#ffffff',
+      emissiveIntensity: 0.12,
+      transparent: true,
+      alphaTest: 0.03,
+      roughness: 0.6,
+    });
+  }, []);
   const fMat = useMemo(() => faceMat(), []);
   const head = useMemo(() => buildHead(), []);
   const body = useMemo(() => buildBody(), []);
@@ -278,6 +323,7 @@ export const NurseryDoll = (props: { seated?: boolean } = {}) => {
         ))}
         <group name="dollHead" position={[0, NECK_Y, 0]}>
           <mesh geometry={face} material={fMat} position={[0, HEAD_CY, 0]} userData={{ slot: 'face' }} />
+          <mesh geometry={photoFace} material={photoMat} position={[0, HEAD_CY, 0]} userData={{ slot: 'photo' }} renderOrder={2} />
           {[...head.entries()].map(([slot, g]) => (
             <mesh key={slot} geometry={g} material={mats[slot]} userData={{ slot }} visible={!hidden(slot)} />
           ))}

@@ -21,5 +21,7 @@ export const player = {
   shake: 0,
   /** set to snap the eye height straight to the floor (teleports) */
   snap: false,
+  /** how far the third-person camera currently sits behind her (metres) */
+  camDist: 3.6,
 };
 

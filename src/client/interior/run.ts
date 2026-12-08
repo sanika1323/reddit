@@ -14,7 +14,7 @@ export const TIME_LIMIT = 10 * 60;
 /** Caught this many times in "Don't let her move" and she keeps you. */
 export const MAX_CATCHES = 2;
 
-export type TrapReason = 'caught' | 'time';
+export type TrapReason = 'caught' | 'time' | 'toys' | 'maze' | 'phone';
 
 type Saved = {
   elapsed: number;
@@ -40,6 +40,10 @@ export const clock = {
 export type LeaderRow = { name: string; seconds: number };
 export type Leaderboard = {
   top: LeaderRow[];
+  /** coins this run earned (0 if not recorded) and the redditor's total */
+  coins: number;
+  wallet: number;
+  rating: string;
   me: { rank: number; seconds: number } | null;
   /** this run's time, as the server recorded it (null if it could not record it) */
   recorded: number | null;
@@ -153,6 +157,14 @@ export const fetchLeaderboard = (): Promise<Leaderboard | null> =>
   fetch('/api/run/leaderboard')
     .then((r) => (r.ok ? (r.json() as Promise<Leaderboard>) : null))
     .catch(() => null);
+
+/** Coins for an escape: the faster you answer her, the more you earn. */
+export const coinsFor = (seconds: number) => {
+  const left = Math.max(0, TIME_LIMIT - seconds);
+  return 100 + Math.round((left / TIME_LIMIT) * 900 / 10) * 10;
+};
+/** S under 4 minutes, A under 6, B under 8, C otherwise. */
+export const ratingFor = (seconds: number) => (seconds < 240 ? 'S' : seconds < 360 ? 'A' : seconds < 480 ? 'B' : 'C');
 
 /** "4:07.3" */
 export const formatTime = (seconds: number, tenths = false) => {
