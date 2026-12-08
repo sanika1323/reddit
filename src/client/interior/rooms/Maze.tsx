@@ -5,11 +5,8 @@ import { useTexture } from '@react-three/drei';
 import { Static } from '../props/Static';
 import { bx } from '../props/builders';
 import { Candle, TableLamp, WallCandelabra } from '../props/Lights';
-<<<<<<< HEAD
 import { Toy3D } from '../props/Toys3D';
 import { TOY_HEIGHT } from '../props/toyKit';
-=======
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
 import { H, MAZE, PARLOR, SECRET } from '../layout';
 import { player } from '../playerState';
 import { fx, say, startScare } from '../fx';
@@ -244,20 +241,10 @@ type ItemRun = {
   t: number;
 };
 
-<<<<<<< HEAD
-=======
-const TOY_TEX: Partial<Record<MazeItem['kind'], [string, number, number]>> = {
-  teddy: ['/toy-teddy.webp', 0.5, 406 / 512],
-  horse: ['/toy-horse.webp', 0.6, 508 / 505],
-  soldier: ['/toy-soldier.webp', 0.52, 230 / 512],
-};
-
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
 const wood = '#3b2a1e';
 
 /** The object itself (local space: standing on the floor, front facing +z). */
 const ItemBody = (p: { d: MazeItem }) => {
-<<<<<<< HEAD
   switch (p.d.kind) {
     case 'teddy':
     case 'horse':
@@ -268,22 +255,6 @@ const ItemBody = (p: { d: MazeItem }) => {
           <Toy3D kind={p.d.kind} />
         </group>
       );
-=======
-  const spec = TOY_TEX[p.d.kind];
-  const tex = useTexture(spec ? spec[0] : '/toy-teddy.webp');
-  switch (p.d.kind) {
-    case 'teddy':
-    case 'horse':
-    case 'soldier': {
-      const [, h, ar] = spec!;
-      return (
-        <mesh position={[0, h / 2, 0]}>
-          <planeGeometry args={[h * ar, h]} />
-          <meshStandardMaterial map={tex} transparent alphaTest={0.4} roughness={0.9} side={THREE.DoubleSide} />
-        </mesh>
-      );
-    }
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
     case 'lamp':
       return (
         <group>
@@ -433,11 +404,7 @@ const ItemView = (p: { d: MazeItem }) => {
       <group name="body">
         <ItemBody d={d} />
       </group>
-<<<<<<< HEAD
       <sprite name="glint" material={glintMat} position={[0, TOP[d.kind] + 0.14, 0.05]} scale={[0.3, 0.3, 1]} />
-=======
-      <sprite name="glint" material={glintMat} position={[0, TOP[d.kind] * 0.6, 0.1]} scale={[0.5, 0.5, 1]} />
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
       {letterMat ? (
         <sprite name="letter" material={letterMat} position={[0, TOP[d.kind] + 0.35, 0]} scale={[0.55, 0.55, 1]} />
       ) : null}
@@ -609,11 +576,7 @@ export const Maze = () => {
         z: l.z + Math.cos(l.rotY) * 0.3,
         k: 1,
       })),
-<<<<<<< HEAD
       ...itemCandles().map((c) => ({ x: c.x, y: H + 0.55, z: c.z, k: 0.45 })),
-=======
-      ...itemCandles().map((c) => ({ x: c.x, y: H + 0.55, z: c.z, k: 0.8 })),
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
     ].sort(
       (a, b) =>
         Math.hypot(a.x - player.x, a.z - player.z) -

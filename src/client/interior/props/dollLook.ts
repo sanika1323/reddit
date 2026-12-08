@@ -28,12 +28,8 @@ export const setDollLook = (root: THREE.Object3D, look: 'normal' | 'ghost' | 'si
       mat.emissiveIntensity = 0.35;
     } else if (look === 'peaceful') {
       mat.emissive.set('#ffd9a8');
-<<<<<<< HEAD
       // her face keeps its features: only a faint warmth on it
       mat.emissiveIntensity = ud.slot === 'face' || ud.slot === 'lid' || ud.slot === 'smile' ? 0.02 : 0.16;
-=======
-      mat.emissiveIntensity = 0.16;
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
     } else {
       mat.emissiveIntensity = 0;
     }

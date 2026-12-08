@@ -1287,11 +1287,7 @@ body,
   to { opacity: 0; }
 }
 /* the repairman's note */
-<<<<<<< HEAD
 .noge-repairnote {
-=======
-.noge-note {
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-1.2deg);
   z-index: 14; width: min(440px, 86vw); padding: 22px 26px 18px;
   background: #d9ccaa; color: #2a2016;
@@ -1299,19 +1295,11 @@ body,
   font-family: 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive; font-size: 15px; line-height: 1.5;
   pointer-events: auto;
 }
-<<<<<<< HEAD
 .noge-repairnote p { margin: 0 0 8px; }
 .noge-repairnote ul { margin: 0 0 8px; padding-left: 20px; }
 .noge-repairnote-head { font-family: 'Courier New', monospace; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; border-bottom: 1px solid rgba(42, 32, 22, 0.4); padding-bottom: 4px; }
 .noge-repairnote-sign { text-align: right; font-style: italic; }
 .noge-repairnote-inline { top: auto; bottom: 14px; transform: translateX(-50%) rotate(-1deg); }
-=======
-.noge-note p { margin: 0 0 8px; }
-.noge-note ul { margin: 0 0 8px; padding-left: 20px; }
-.noge-note-head { font-family: 'Courier New', monospace; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; border-bottom: 1px solid rgba(42, 32, 22, 0.4); padding-bottom: 4px; }
-.noge-note-sign { text-align: right; font-style: italic; }
-.noge-note-inline { top: auto; bottom: 14px; transform: translateX(-50%) rotate(-1deg); }
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
 /* the line went dead */
 .noge-fail {
   position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; text-align: center; gap: 16px;
@@ -1333,7 +1321,6 @@ body,
   color: #fff1d6; text-shadow: 0 0 30px rgba(255, 210, 140, 0.7), 0 2px 8px #000;
   pointer-events: none; animation: noge-end-in 3s ease-out;
 }
-<<<<<<< HEAD
 
 /* ─────────── the night's clock (10 minutes, end to end) ─────────── */
 .noge-clock {
@@ -1464,5 +1451,3 @@ body,
 .noge-lb-time { font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
 .noge-lb-mine, .noge-lb-stats, .noge-lb-empty { margin: 8px 0 0; text-align: center; font-family: var(--serif-text); font-size: 14px; color: #a89a86; }
 .noge-ending { overflow-y: auto; }
-=======
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0

@@ -6,17 +6,11 @@ import { mazeState } from '../interior/maze';
 import { LetterLock } from './LetterLock';
 import { bedroom, bedroomHook } from '../interior/bedroomState';
 import { subtitles } from '../audio/voice';
-<<<<<<< HEAD
 import { NoteText, PhonePuzzle } from './PhonePuzzle';
 import { phoneHook } from '../interior/phoneState';
 import { Flashback } from './Flashback';
 import { RunHud, RunResult } from './RunHud';
 import { freshNight } from './night';
-=======
-import { nextRun } from '../interior/daily';
-import { NoteText, PhonePuzzle } from './PhonePuzzle';
-import { phoneHook } from '../interior/phoneState';
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
 
 /**
  * Minimal overlay for the nursery game: the remaining time, one line of
@@ -240,11 +234,7 @@ export const NurseryHud = () => {
       )}
       <PhonePuzzle />
       {reading && (
-<<<<<<< HEAD
         <div className="noge-repairnote" role="dialog" aria-label="A note on her nightstand">
-=======
-        <div className="noge-note" role="dialog" aria-label="A note on her nightstand">
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
           <NoteText />
         </div>
       )}
@@ -259,15 +249,7 @@ export const NurseryHud = () => {
             </button>
             <button
               type="button"
-<<<<<<< HEAD
               onClick={() => freshNight(false)}
-=======
-              onClick={() => {
-                nextRun();
-                window.location.hash = '';
-                window.location.reload();
-              }}
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
             >
               Start over
             </button>

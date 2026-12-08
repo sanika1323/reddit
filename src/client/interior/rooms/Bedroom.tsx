@@ -373,11 +373,8 @@ export const Bedroom = () => {
     cue: 0,
     cueAt: 0,
     cueAt2: 0,
-<<<<<<< HEAD
     /** her memories have finished playing */
     fbDone: false,
-=======
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
     ringer: null as null | (() => void),
     line: null as null | { set: (v: number) => void; stop: () => void },
     dial: null as null | (() => void),
@@ -455,7 +452,7 @@ export const Bedroom = () => {
       const quick = performance.now() - down.t < 650;
       down = null;
       const el = e.target as HTMLElement | null;
-      if (el?.closest('button, .noge-panel, .noge-pause, .noge-lock, .noge-ending, .noge-wiring, .noge-note, .noge-fail')) return;
+      if (el?.closest('button, .noge-panel, .noge-pause, .noge-lock, .noge-ending, .noge-wiring, .noge-note, .noge-repairnote, .noge-fail')) return;
       if (moved > 9 || !quick) return;
       const rect = gl.domElement.getBoundingClientRect();
       r.tap = { x: ((e.clientX - rect.left) / rect.width) * 2 - 1, y: -((e.clientY - rect.top) / rect.height) * 2 + 1 };
@@ -506,10 +503,7 @@ export const Bedroom = () => {
       window.removeEventListener('pointerup', onUp);
       bedroomHook.act = null;
       phoneHook.test = phoneHook.stepBack = phoneHook.retry = phoneHook.click = null;
-<<<<<<< HEAD
       stopFlashback();
-=======
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
       r.ringer?.();
       r.ringer = null;
       r.line?.stop();
@@ -585,13 +579,9 @@ export const Bedroom = () => {
       if (target === 'phone') openPhone();
       return;
     }
-<<<<<<< HEAD
     if (ph === 'connected' && r.cue >= 3 && !clock.over && (target === 'phone' || nearPhone())) {
       // you answered her: the night's clock stops here
       stopClock();
-=======
-    if (ph === 'connected' && r.cue >= 3 && (target === 'phone' || nearPhone())) {
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
       go('answer');
     }
   };
@@ -836,11 +826,7 @@ export const Bedroom = () => {
           girl.visible = appear > 0.01;
           girl.position.set(GIRL.x, 0, GIRL.z);
           girl.rotation.y = Math.atan2(player.x - GIRL.x, player.z - GIRL.z);
-<<<<<<< HEAD
           setDollLook(girl, 'peaceful', appear);
-=======
-          setDollLook(girl, 'peaceful', appear, dollFaceTex ?? null);
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
           const head = girl.getObjectByName('dollHead');
           if (head) head.rotation.z = 0.12 * appear; // a gentle tilt of the head
         }
@@ -854,7 +840,6 @@ export const Bedroom = () => {
         }
         roomLight.bedroom += (1.25 - roomLight.bedroom) * Math.min(1, dt * 0.5);
         if (warmRef.current) warmRef.current.intensity = smooth((t - 2) / 6) * 6;
-<<<<<<< HEAD
         // she asks if you want to know; then her memories play (the flashback cards)
         if (r.cue === 1 && t > r.cueAt) {
           r.cue = 2;
@@ -885,32 +870,11 @@ export const Bedroom = () => {
           releaseSting();
           window.setTimeout(() => resolveChord(), 900);
         }
-=======
-        if (r.cue === 1 && t > r.cueAt) {
-          r.cue = 2;
-          playVoice('c_finally', { from: GIRL_HEAD, gain: 1.1 });
-          r.cueAt2 = t + (LINES.c_finally?.dur ?? 2.3) + 1.6;
-        }
-        if (r.cue === 2 && t > r.cueAt2) go('release');
-        break;
-      }
-      case 'release': {
-        // she smiles, and goes: motes of light, the warm room, the front door opening
-        if (r.cue === 0) {
-          r.cue = 1;
-          releaseSting();
-          window.setTimeout(() => resolveChord(), 900);
-        }
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
         const fade = 1 - smooth((t - 1.8) / 4);
         if (girl) {
           girl.visible = fade > 0.01;
           girl.position.set(GIRL.x, t > 1.8 ? (t - 1.8) * 0.08 : 0, GIRL.z);
-<<<<<<< HEAD
           setDollLook(girl, 'peaceful', fade);
-=======
-          setDollLook(girl, 'peaceful', fade, dollFaceTex ?? null);
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
         }
         if (sparksRef.current) {
           sparksRef.current.position.set(GIRL.x, (t > 1.8 ? (t - 1.8) * 0.12 : 0), GIRL.z);

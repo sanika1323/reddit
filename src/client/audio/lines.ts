@@ -84,8 +84,6 @@ export const LINES: Record<string, Line> = {
   t_waiting: { scene: 'toys', style: 'sad', text: "I'm waiting for you.", dur: 1.92 },
   t_find: { scene: 'toys', style: 'sad', text: "Come find me.", dur: 1.78 },
   b_here: { scene: 'bedroom', style: 'whisper', text: "You're here...", dur: 1.08 },
-<<<<<<< HEAD
-=======
   b_wait: { scene: 'bedroom', style: 'sad', text: "This is where I used to wait.", dur: 2.62 },
   b_thought: { scene: 'bedroom', style: 'sad', text: "I thought someone would come.", dur: 2.26 },
   b_nobody: { scene: 'bedroom', style: 'sad', text: "Nobody ever did.", dur: 2.09 },
@@ -108,7 +106,6 @@ export const LINES: Record<string, Line> = {
   e_answered: { scene: 'ending', style: 'peaceful', text: "You answered my call.", dur: 2.12 },
   e_nomore: { scene: 'ending', style: 'peaceful', text: "I don't have to wait anymore.", dur: 2.6 },
   e_thanks: { scene: 'ending', style: 'peaceful', text: "Thank you.", dur: 1.35 },
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
   // the last connection (the telephone)
   c_tried: { scene: 'bedroom', style: 'sad', text: "I tried calling... but nobody could hear me.", dur: 3.44 },
   c_h_note: { scene: 'bedroom', style: 'sad', text: "Someone wrote down how the wires go... it's somewhere in my room.", dur: 4.56 },
@@ -117,7 +114,6 @@ export const LINES: Record<string, Line> = {
   c_hello: { scene: 'ending', style: 'gentle', text: "Hello? Can you hear me?", dur: 1.92 },
   c_broken: { scene: 'ending', style: 'tearful', text: "I thought the phone was broken. I kept trying...", dur: 4.23 },
   c_finally: { scene: 'ending', style: 'peaceful', text: "Someone finally answered.", dur: 2.31 },
-<<<<<<< HEAD
   // the climax: what happened to her (flashback). Subtitles show even before the
   // audio exists; add public/audio/voice/ending/<id>.mp3 to give each one her voice.
   f_show: { scene: 'ending', style: 'sad', text: "Do you want to know what happened to me?", dur: 2.6 },
@@ -138,6 +134,4 @@ export const LINES: Record<string, Line> = {
   // trapped in the dark (game over)
   x_stay: { scene: 'ending', style: 'ghost', text: "Now you can stay here with me. Forever.", dur: 3.0 },
   x_late: { scene: 'ending', style: 'ghost', text: "You were too late... just like them.", dur: 2.8 },
-=======
->>>>>>> 53575ef92b28cbf0d77095d9d6cf458ed41ac6d0
 };
